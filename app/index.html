@@ -57,7 +57,7 @@ button{font:inherit;color:inherit}
 .docbox{display:flex;align-items:center;gap:4px;padding:4px 10px 4px 4px;min-width:0}
 .brand{font-weight:600;letter-spacing:.01em;padding:0 4px 0 2px}
 .brand b{color:var(--accent);font-weight:600}
-#docName{border:0;background:transparent;font:500 13px var(--sans);color:var(--ink);padding:5px 6px;border-radius:6px;width:16ch;min-width:6ch}
+#docName{border:0;background:transparent;font:500 13px var(--sans);color:var(--ink);padding:5px 6px;border-radius:6px;width:16ch;min-width:6ch;max-width:min(420px,calc(100vw - 260px));flex:none;text-overflow:ellipsis}
 #docName:hover{background:var(--panel-2)}
 #saveState{font:11px var(--mono);color:var(--muted);white-space:nowrap}
 .spacer{flex:1}
@@ -328,6 +328,10 @@ const ICON = {
   dash: I('<path d="M3 12h3M10 12h4M18 12h3"/>'),
   text: I('<path d="M6 6h12M12 6v13M9 19h6"/>'),
   group: I('<rect x="4" y="4" width="9" height="9" rx="1.5"/><rect x="11" y="11" width="9" height="9" rx="1.5"/><path d="M2.5 2.5h19v19h-19z" stroke-dasharray="2 2.6" opacity=".55"/>'),
+  z_front: I('<path d="M5 3.5h14M12 20.5V8.5M7.5 13l4.5-4.5 4.5 4.5"/>'),
+  z_fwd: I('<path d="M12 19.5V6M7.5 10.5L12 6l4.5 4.5"/>'),
+  z_bwd: I('<path d="M12 4.5V18M7.5 13.5L12 18l4.5-4.5"/>'),
+  z_back: I('<path d="M5 20.5h14M12 3.5v12M7.5 11l4.5 4.5 4.5-4.5"/>'),
   ungroup: I('<rect x="3.5" y="3.5" width="8" height="8" rx="1.5"/><rect x="12.5" y="12.5" width="8" height="8" rx="1.5"/>'),
   geo: I('<rect x="3.5" y="9" width="11" height="11" rx="1.5"/><circle cx="15" cy="9" r="5.5"/>'),
   img: I('<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 16.5l4.5-4 3.5 3 3-2.5 5 4.5"/>'),
@@ -479,7 +483,7 @@ Diagrama:`,
   th_auto:'Automático (sistema)', th_light:'Claro', th_dark:'Escuro', theme:'Tema', themeTitle:(a,b)=>`Tema: ${a} · clique para ${b}`,
   langTitle:'Idioma: Português · mudar para English', langToast:'Idioma: Português',
   autoLayout:'Alinhar à grelha (Shift A)', layoutDone:(n,r,c)=>`${n} formas alinhadas (${r} linhas, ${c} colunas). Ctrl Z para desfazer.`, layoutEmpty:'Não há formas para alinhar.', alignNone:'Já está tudo alinhado.',
-  gateType:'Tipo de decisão (BPMN)', t_geo:'Forma geométrica', t_text:'Texto', grpGroup:'Agrupar (Ctrl G)', grpUngroup:'Desagrupar (Ctrl Shift G)', geoKind:'Tipo de forma geométrica', geo_rect:'Retângulo', geo_ellipse:'Círculo / elipse', geo_triangle:'Triângulo', geo_line:'Linha', geoFill:'Preenchimento', geoFlip:'Inverter a diagonal', lw1:'Linha fina', lw2:'Linha média', lw3:'Linha grossa', aw1:'Seta fina', aw2:'Seta média', aw3:'Seta grossa', gate_plain:'Decisão simples', gate_exclusive:'Exclusiva (XOR): um caminho', gate_parallel:'Paralela (AND): todos', gate_inclusive:'Inclusiva (OR): um ou mais', gate_complex:'Complexa (regra própria)',
+  gateType:'Tipo de decisão (BPMN)', t_geo:'Forma geométrica', t_text:'Texto', grpGroup:'Agrupar (Ctrl G)', grpUngroup:'Desagrupar (Ctrl Shift G)', geoKind:'Tipo de forma geométrica', geo_srect:'Retângulo', geo_rect:'Retângulo arredondado', z_front:'Trazer para a frente (Ctrl Shift ])', z_fwd:'Avançar uma camada (Ctrl ])', z_bwd:'Recuar uma camada (Ctrl [)', z_back:'Enviar para trás (Ctrl Shift [)', geo_ellipse:'Círculo / elipse', geo_triangle:'Triângulo', geo_line:'Linha', geoFill:'Preenchimento', geoFlip:'Inverter a diagonal', lw1:'Linha fina', lw2:'Linha média', lw3:'Linha grossa', aw1:'Seta fina', aw2:'Seta média', aw3:'Seta grossa', gate_plain:'Decisão simples', gate_exclusive:'Exclusiva (XOR): um caminho', gate_parallel:'Paralela (AND): todos', gate_inclusive:'Inclusiva (OR): um ou mais', gate_complex:'Complexa (regra própria)',
   tourBtn:'Visita guiada', tourNext:'Seguinte', tourBack:'Anterior', tourSkip:'Saltar', tourDone:'Começar', tourOf:(a,b)=>`${a} de ${b}`,
   tourSteps:[
     {t:'Bem-vindo ao Diagramico', d:'Um quadro infinito para desenhar diagramas lógicos e user flows. Em 1 minuto fica a saber o essencial. Já abri um diagrama de exemplo para explorar.'},
@@ -499,10 +503,11 @@ Diagrama:`,
     <dt>E · F · B</dt><dd>Ecrã · Documento · Dados</dd>
     <dt>1 · 2 · 3 · 4</dt><dd>Início · Fim · Pausa · Mudança de lane</dd>
     <dt>N · L · C</dt><dd>Nota · Swimlane · Conector</dd>
-    <dt>G</dt><dd>Forma geométrica (retângulo, círculo, triângulo ou linha): arraste no quadro; depois mude o tipo, o preenchimento, a cor e a espessura na barra. Serve de contentor e leva consigo o que está lá dentro</dd>
+    <dt>G</dt><dd>Forma geométrica (retângulo com ou sem cantos arredondados, círculo, triângulo ou linha): arraste no quadro; depois mude o tipo, o preenchimento, a cor e a espessura na barra. Serve de contentor e leva consigo o que está lá dentro</dd>
     <dt>T</dt><dd>Texto livre, sem forma: clique no quadro e escreva; tamanho, negrito, itálico e cor na barra. Sem texto, desaparece</dd>
     <dt>M</dt><dd>Comentário: clique no quadro, escreva e Enter. Sobre uma forma ou seta fica preso a ela (amarelo limão); no vazio fica fixo no quadro (amarelo torrado). Arraste o ponto para prender ou soltar; clique para editar, caixote do lixo para eliminar. Não sai nas imagens e vai à parte no texto IA</dd>
     <dt>I</dt><dd>Imagem: escolha um ou mais ficheiros (PNG, JPEG, WebP, GIF). Também pode colar um screenshot com Ctrl V ou largar o ficheiro no quadro. Redimensiona pelos cantos, mantendo a proporção, e aceita setas. Não entra no texto IA</dd>
+    <dt>Ctrl ] · Ctrl [</dt><dd>Avançar · recuar uma camada (com Shift: trazer para a frente · enviar para trás). As formas geométricas e as imagens empilham-se entre si; as formas de fluxograma entre si, sempre por cima das setas</dd>
     <dt>Ctrl G · Ctrl Shift G</dt><dd>Agrupar · Desagrupar as formas selecionadas: ficam selecionadas e movem-se em conjunto (só ajuda a desenhar; não conta para o texto IA)</dd>
     <dt>Duplo clique</dt><dd>No vazio cria um passo; numa forma edita o texto</dd>
     <dt>Tab</dt><dd>Cria o passo seguinte, ligado à direita</dd>
@@ -671,7 +676,7 @@ Diagram:`,
   th_auto:'Automatic (system)', th_light:'Light', th_dark:'Dark', theme:'Theme', themeTitle:(a,b)=>`Theme: ${a} · click for ${b}`,
   langTitle:'Language: English · switch to Português', langToast:'Language: English',
   autoLayout:'Align to grid (Shift A)', layoutDone:(n,r,c)=>`${n} shapes aligned (${r} rows, ${c} columns). Ctrl Z to undo.`, layoutEmpty:'There are no shapes to align.', alignNone:'Everything is already aligned.',
-  gateType:'Decision type (BPMN)', t_geo:'Geometric shape', t_text:'Text', grpGroup:'Group (Ctrl G)', grpUngroup:'Ungroup (Ctrl Shift G)', geoKind:'Geometric shape type', geo_rect:'Rectangle', geo_ellipse:'Circle / ellipse', geo_triangle:'Triangle', geo_line:'Line', geoFill:'Fill', geoFlip:'Flip the diagonal', lw1:'Thin line', lw2:'Medium line', lw3:'Thick line', aw1:'Thin arrow', aw2:'Medium arrow', aw3:'Thick arrow', gate_plain:'Plain decision', gate_exclusive:'Exclusive (XOR): one path', gate_parallel:'Parallel (AND): all paths', gate_inclusive:'Inclusive (OR): one or more', gate_complex:'Complex (custom rule)',
+  gateType:'Decision type (BPMN)', t_geo:'Geometric shape', t_text:'Text', grpGroup:'Group (Ctrl G)', grpUngroup:'Ungroup (Ctrl Shift G)', geoKind:'Geometric shape type', geo_srect:'Rectangle', geo_rect:'Rounded rectangle', z_front:'Bring to front (Ctrl Shift ])', z_fwd:'Bring forward (Ctrl ])', z_bwd:'Send backward (Ctrl [)', z_back:'Send to back (Ctrl Shift [)', geo_ellipse:'Circle / ellipse', geo_triangle:'Triangle', geo_line:'Line', geoFill:'Fill', geoFlip:'Flip the diagonal', lw1:'Thin line', lw2:'Medium line', lw3:'Thick line', aw1:'Thin arrow', aw2:'Medium arrow', aw3:'Thick arrow', gate_plain:'Plain decision', gate_exclusive:'Exclusive (XOR): one path', gate_parallel:'Parallel (AND): all paths', gate_inclusive:'Inclusive (OR): one or more', gate_complex:'Complex (custom rule)',
   tourBtn:'Guided tour', tourNext:'Next', tourBack:'Back', tourSkip:'Skip', tourDone:'Get started', tourOf:(a,b)=>`${a} of ${b}`,
   tourSteps:[
     {t:'Welcome to Diagramico', d:'An infinite board for drawing logic diagrams and user flows. One minute is enough to learn the basics. An example diagram is already open to explore.'},
@@ -691,10 +696,11 @@ Diagram:`,
     <dt>E · F · B</dt><dd>Screen · Document · Data</dd>
     <dt>1 · 2 · 3 · 4</dt><dd>Start · End · Pause · Lane handoff</dd>
     <dt>N · L · C</dt><dd>Note · Swimlane · Connector</dd>
-    <dt>G</dt><dd>Geometric shape (rectangle, circle, triangle or line): drag on the board; then change the type, fill, colour and weight in the bar. It works as a container and carries what is inside it</dd>
+    <dt>G</dt><dd>Geometric shape (rectangle with square or rounded corners, circle, triangle or line): drag on the board; then change the type, fill, colour and weight in the bar. It works as a container and carries what is inside it</dd>
     <dt>T</dt><dd>Free text, no shape: click the board and type; size, bold, italic and colour in the bar. With no text it disappears</dd>
     <dt>M</dt><dd>Comment: click the board, type and press Enter. On a shape or arrow it stays attached to it (lemon yellow); on empty space it is fixed on the board (toasted yellow). Drag the dot to attach or detach; click to edit, the bin to delete. Left out of images and kept apart in the AI text</dd>
     <dt>I</dt><dd>Image: choose one or more files (PNG, JPEG, WebP, GIF). You can also paste a screenshot with Ctrl V or drop the file on the board. It resizes by the corners, keeping its proportions, and accepts arrows. Left out of the AI text</dd>
+    <dt>Ctrl ] · Ctrl [</dt><dd>Bring forward · send backward (with Shift: to front · to back). Geometric shapes and pictures stack among themselves; flowchart shapes among themselves, always above the arrows</dd>
     <dt>Ctrl G · Ctrl Shift G</dt><dd>Group · Ungroup the selected shapes: they are selected and moved together (a drawing aid only; it does not count towards the AI text)</dd>
     <dt>Double-click</dt><dd>On empty space creates a step; on a shape edits its text</dd>
     <dt>Tab</dt><dd>Creates the next step, connected to the right</dd>
@@ -758,7 +764,7 @@ const BOXES = ['step','action','decision','screen','doc','data'];
 const LANE_TYPES = {pessoa:'person', equipa:'team', departamento:'department', sistema:'system'};
 const FS = [10,12,14,16,18,20,24,28,32,40,48,64,80];
 // Geometric shapes (type 'geo': kind, fill, dash, flip, w, h) and the three line weights (n.lw / e.lw ∈ 1,2,3; 2 is the default).
-const GEO_KINDS = ['rect','ellipse','triangle','line'];
+const GEO_KINDS = ['srect','rect','ellipse','triangle','line']; // srect: square corners; rect: rounded corners (the original kind)
 const LW_MUL = {1:0.55, 2:1, 3:2};           // shapes: multiplier on the size-based outline width
 const GEO_W = {1:1, 2:2, 3:4};               // geometric shapes: outline width in px
 const EDGE_W = {1:1, 2:1.5, 3:3}, HEAD_S = {1:8, 2:10, 3:14}; // arrows: line width and arrowhead size
@@ -1208,17 +1214,16 @@ function drawGeo(c, n, pal, opts){
   if (n.kind === 'ellipse') c.ellipse(0, 0, Math.max(hw, .01), Math.max(hh, .01), 0, 0, Math.PI*2);
   else if (n.kind === 'triangle'){ c.moveTo(0, -hh); c.lineTo(hw, hh); c.lineTo(-hw, hh); c.closePath(); }
   else if (n.kind === 'line'){ const sg = n.flip ? -1 : 1; c.moveTo(-sg*hw, -hh); c.lineTo(sg*hw, hh); }
-  else c.roundRect(-hw, -hh, g.w, g.h, Math.min(8, hw, hh));
+  else c.roundRect(-hw, -hh, g.w, g.h, n.kind === 'srect' ? 0 : Math.min(8, hw, hh));
   if (n.fill && n.kind !== 'line'){ c.fillStyle = pal.fill[key]; c.fill(); }
   c.strokeStyle = pal.stroke[key]; c.lineWidth = GEO_W[n.lw] || GEO_W[2]; c.lineJoin = 'round'; c.lineCap = 'round'; c.setLineDash(n.dash ? [8,6] : []); c.stroke(); c.setLineDash([]);
   if (n.text && n.kind !== 'line' && opts.editing !== n.id) drawText(c, g.L, -hw + g.p, -hh + g.p + g.L.h/2, g.fs, false, 'left', pal.ink);
   c.restore();
 }
 function renderScene(c, pal, opts){
-  const lanes = doc.nodes.filter(n=>n.type==='lane'), geos = doc.nodes.filter(n=>n.type==='geo'), imgs = doc.nodes.filter(n=>n.type==='img'), rest = doc.nodes.filter(n=>n.type!=='lane' && n.type!=='geo' && n.type!=='img');
+  const lanes = doc.nodes.filter(n=>n.type==='lane'), rest = doc.nodes.filter(n=>n.type!=='lane' && n.type!=='geo' && n.type!=='img');
   for (const n of lanes) drawLane(c, n, pal, opts);
-  for (const n of geos) drawGeo(c, n, pal, opts); // containers sit above lanes and below arrows and shapes
-  for (const n of imgs) drawImg(c, n, pal);
+  for (const n of doc.nodes) if (n.type === 'geo') drawGeo(c, n, pal, opts); else if (n.type === 'img') drawImg(c, n, pal); // geometric shapes and pictures share one layer, stacked in array order (zOrder); it sits above lanes and below arrows and shapes
   for (const e of doc.edges) drawEdge(c, e, pal, opts, opts.overlay && S.sel.has(e.id));
   for (const n of rest) drawNode(c, n, pal, opts);
 }
@@ -1317,7 +1322,8 @@ function saveView(){ clearTimeout(viewTimer); viewTimer = setTimeout(()=>{ doc.v
 function updateZoomLabel(){ $('#zoomPct').textContent = Math.round(view.z*100) + '%'; }
 
 /* ---------- hit testing ---------- */
-// A geometric shape is hit on its outline; a filled one also inside. It is tested after shapes and arrows, so what it contains stays clickable.
+// A geometric shape is hit on its outline; a filled one also inside. It is tested after shapes and arrows, so what it contains stays clickable;
+// pictures are tested in the same pass, top of the stack first, as they share the geometric shapes' layer.
 function geoHit(n, p){
   const g = geom(n), hw = g.w/2, hh = g.h/2, dx = p.x-n.x, dy = p.y-n.y, tol = 7/view.z, filled = !!n.fill && n.kind !== 'line';
   let inside = false, border = false;
@@ -1338,14 +1344,14 @@ function insideNode(n, p){
   return Math.abs(dx) <= g.w/2 + 1 && Math.abs(dy) <= g.h/2 + 1;
 }
 function hitTest(p){
-  for (let k = doc.nodes.length-1; k >= 0; k--){ const n = doc.nodes[k]; if (insideNode(n, p)) return {kind:'node', id:n.id}; }
+  for (let k = doc.nodes.length-1; k >= 0; k--){ const n = doc.nodes[k]; if (n.type !== 'img' && insideNode(n, p)) return {kind:'node', id:n.id}; }
   const tol = 7/view.z;
   for (let k = doc.edges.length-1; k >= 0; k--){
     const e = doc.edges[k], r = route(e); if (!r) continue;
     if (e.label){ const m = labelPt(e, r), L = edgeLabelLayout(e); if (Math.abs(p.x-m.x) <= L.w/2+6 && Math.abs(p.y-m.y) <= L.h/2+5) return {kind:'edge', id:e.id}; }
     const P_ = polyOf(r); for (let i=1;i<P_.length;i++) if (distSeg(p, P_[i-1], P_[i]) <= tol) return {kind:'edge', id:e.id};
   }
-  for (let k = doc.nodes.length-1; k >= 0; k--){ const n = doc.nodes[k]; if (n.type === 'geo' && geoHit(n, p)) return {kind:'node', id:n.id}; }
+  for (let k = doc.nodes.length-1; k >= 0; k--){ const n = doc.nodes[k]; if ((n.type === 'geo' && geoHit(n, p)) || (n.type === 'img' && insideNode(n, p))) return {kind:'node', id:n.id}; }
   for (let k = doc.nodes.length-1; k >= 0; k--){ const n = doc.nodes[k]; if (n.type === 'lane'){ const g = geom(n); if (p.x >= n.x && p.x <= n.x+g.hw && p.y >= n.y && p.y <= n.y+n.h) return {kind:'node', id:n.id}; } }
   return null;
 }
@@ -2013,6 +2019,8 @@ window.addEventListener('keydown', e => {
   if (mod && k === '-'){ e.preventDefault(); zoomAt(W/2, H/2, 0.8); return; }
   if (mod && k === '0'){ e.preventDefault(); setZoom(1); return; }
   if (mod && k === 'g'){ e.preventDefault(); if (e.shiftKey) ungroupSel(); else groupSel(); return; }
+  if (mod && (e.key === ']' || e.key === '}' || e.code === 'BracketRight')){ e.preventDefault(); zOrder(e.shiftKey ? 'front' : 'fwd'); return; }
+  if (mod && (e.key === '[' || e.key === '{' || e.code === 'BracketLeft')){ e.preventDefault(); zOrder(e.shiftKey ? 'back' : 'bwd'); return; }
   if (mod) return;
   if (e.shiftKey && e.code === 'Digit1'){ fit(); return; }
   if (e.shiftKey && e.code === 'Digit0'){ setZoom(1); return; }
@@ -2046,6 +2054,25 @@ function toggleStyle(prop){ const ns = selNodes().filter(n=>n.type!=='lane'); if
 function bumpFont(dir){ const ns = selNodes(); if (!ns.length) return; checkpoint();
   ns.forEach(n => { const cur = n.fs || 14; let i = FS.findIndex(f => f >= cur); if (i < 0) i = FS.length-1; if (FS[i] !== cur && dir < 0) i++; n.fs = FS[clamp(i+dir, 0, FS.length-1)]; }); changed(); }
 function setProp(list, prop, val){ checkpoint(); list.forEach(x => x[prop] = val); changed(); }
+/* Stacking order: shapes are drawn in three layers (lanes; geometric shapes + pictures; flowchart shapes and text, above the arrows).
+   Inside a layer the order of doc.nodes decides what is on top, so moving a node in the array moves it only past nodes of its own layer.
+   dir: 'front' / 'back' = to the top / bottom of its layer; 'fwd' / 'bwd' = one step past the next node of the same layer. */
+const zLayer = n => n.type === 'lane' ? 0 : (n.type === 'geo' || n.type === 'img') ? 1 : 2;
+function zOrder(dir){
+  const a = doc.nodes, on = n => S.sel.has(n.id);
+  if (!a.some(on)) return;
+  const before = a.map(n => n.id).join();
+  let next;
+  if (dir === 'front' || dir === 'back'){ const s = a.filter(on), r = a.filter(n => !on(n)); next = dir === 'front' ? [...r, ...s] : [...s, ...r]; }
+  else { next = a.slice(); const up = dir === 'fwd';
+    for (let i = up ? next.length-1 : 0; up ? i >= 0 : i < next.length; i += up ? -1 : 1){
+      const n = next[i]; if (!on(n)) continue;
+      let j = i + (up ? 1 : -1); while (j >= 0 && j < next.length && (on(next[j]) || zLayer(next[j]) !== zLayer(n))) j += up ? 1 : -1;
+      if (j < 0 || j >= next.length) continue;
+      next.splice(i, 1); next.splice(j, 0, n); } }
+  if (next.map(n => n.id).join() === before) return;
+  checkpoint(); a.splice(0, a.length, ...next); changed();
+}
 
 /* ---------- tool rail ---------- */
 const TOOL_GROUPS = [['select','hand'],['step','action','decision','screen','doc','data'],['start','end','pause','handoff'],['note','text','lane','geo','connector'],['img','comment']];
@@ -2185,6 +2212,7 @@ function buildCtx(ns, es){
   { const gn = ns.filter(n => n.type !== 'lane');
     if (gn.length >= 2 && !(gn[0].grp && gn.every(n => n.grp === gn[0].grp))) ctxEl.appendChild(btn(ICON.group, T('grpGroup'), groupSel));
     if (gn.some(n => n.grp)) ctxEl.appendChild(btn(ICON.ungroup, T('grpUngroup'), ungroupSel)); }
+  if (ns.some(n => n.type !== 'lane')){ for (const d of ['front','fwd','bwd','back']) ctxEl.appendChild(btn(ICON['z_' + d], T('z_' + d), () => zOrder(d))); ctxEl.appendChild(sepEl()); }
   ctxEl.appendChild(btn(ICON.copy, T('duplicate'), () => { if (copySel()) paste(); }));
   ctxEl.appendChild(btn(ICON.trash, T('delete'), deleteSel));
 }
@@ -3479,14 +3507,23 @@ function renderDocs(){
 }
 function openDoc(id){
   endEdit(); cmCommit(); doc = store.docs[id]; store.current = id; reindex(); undoS = []; redoS = []; S.sel = new Set(); S.hover = null;
-  $('#docName').value = doc.name;
+  $('#docName').value = doc.name; fitDocName();
   if (doc.view){ Object.assign(view, doc.view); draw(); } else fit();
   persistNow();
 }
 $('#btnMenu').innerHTML = ICON.menu; $('#btnCloseDrawer').innerHTML = ICON.close; $('#mClose').innerHTML = ICON.close;
 $('#btnMenu').onclick = openDrawer; $('#btnCloseDrawer').onclick = closeDrawer; $('#scrim').onclick = closeDrawer;
 $('#btnNew').onclick = () => { const d = newDoc(); openDoc(d.id); closeDrawer(); setTimeout(() => { $('#docName').focus(); $('#docName').select(); }, 50); };
-$('#docName').addEventListener('input', e => { doc.name = e.target.value || T('untitled'); scheduleSave(); });
+// The name field grows with the name (capped by max-width in CSS) instead of clipping it.
+let docNameCtx = null;
+function fitDocName(){
+  const el = $('#docName'), cs = getComputedStyle(el);
+  docNameCtx = docNameCtx || document.createElement('canvas').getContext('2d');
+  docNameCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const text = el.value || el.placeholder || '';
+  el.style.width = Math.ceil(docNameCtx.measureText(text).width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2) + 'px';
+}
+$('#docName').addEventListener('input', e => { doc.name = e.target.value || T('untitled'); fitDocName(); scheduleSave(); });
 $('#docName').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); });
 $('#btnBackup').onclick = () => saveFile(`diagramico-backup-${today()}.json`, JSON.stringify({app:'diagramico', version:1, kind:'backup', exported:new Date().toISOString(), docs:Object.values(store.docs)}));
 $('#btnImport').onclick = () => $('#fileIn').click();
@@ -3780,7 +3817,7 @@ const FONT_FACES = ['400 14px "IBM Plex Sans"','600 14px "IBM Plex Sans"','itali
 const fontsReady = (document.fonts ? Promise.all(FONT_FACES.map(f => document.fonts.load(f).catch(()=>null))).then(() => document.fonts.ready) : Promise.resolve()).catch(()=>{});
 setTool('select'); applyLang();
 doc = store.docs[store.current]; reindex();
-$('#docName').value = doc.name;
+$('#docName').value = doc.name; fitDocName(); fontsReady.then(fitDocName);
 resize();
 if (doc.view) Object.assign(view, doc.view); else fit();
 fontsReady.then(() => { LC.clear(); draw(); });
