@@ -503,11 +503,11 @@ Diagrama:`,
     <dt>E · F · B</dt><dd>Ecrã · Documento · Dados</dd>
     <dt>1 · 2 · 3 · 4</dt><dd>Início · Fim · Pausa · Mudança de lane</dd>
     <dt>N · L · C</dt><dd>Nota · Swimlane · Conector</dd>
-    <dt>G</dt><dd>Forma geométrica (retângulo com ou sem cantos arredondados, círculo, triângulo ou linha): arraste no quadro; depois mude o tipo, o preenchimento, a cor e a espessura na barra. Serve de contentor e leva consigo o que está lá dentro</dd>
+    <dt>G</dt><dd>Forma geométrica (retângulo com ou sem cantos arredondados, círculo, triângulo ou linha): arraste no quadro; depois mude o tipo, o preenchimento, a cor e a espessura na barra. Fica por cima do que já está no quadro; enviada para trás (Ctrl Shift [), passa a contentor e leva consigo o que está lá dentro</dd>
     <dt>T</dt><dd>Texto livre, sem forma: clique no quadro e escreva; tamanho, negrito, itálico e cor na barra. Sem texto, desaparece</dd>
     <dt>M</dt><dd>Comentário: clique no quadro, escreva e Enter. Sobre uma forma ou seta fica preso a ela (amarelo limão); no vazio fica fixo no quadro (amarelo torrado). Arraste o ponto para prender ou soltar; clique para editar, caixote do lixo para eliminar. Não sai nas imagens e vai à parte no texto IA</dd>
     <dt>I</dt><dd>Imagem: escolha um ou mais ficheiros (PNG, JPEG, WebP, GIF). Também pode colar um screenshot com Ctrl V ou largar o ficheiro no quadro. Redimensiona pelos cantos, mantendo a proporção, e aceita setas. Não entra no texto IA</dd>
-    <dt>Ctrl ] · Ctrl [</dt><dd>Avançar · recuar uma camada (com Shift: trazer para a frente · enviar para trás). As formas geométricas e as imagens empilham-se entre si; as formas de fluxograma entre si, sempre por cima das setas</dd>
+    <dt>Ctrl ] · Ctrl [</dt><dd>Avançar · recuar uma camada (com Shift: trazer para a frente · enviar para trás). Todas as formas se empilham entre si; as setas ficam logo abaixo da forma de fluxograma mais baixa</dd>
     <dt>Ctrl G · Ctrl Shift G</dt><dd>Agrupar · Desagrupar as formas selecionadas: ficam selecionadas e movem-se em conjunto (só ajuda a desenhar; não conta para o texto IA)</dd>
     <dt>Duplo clique</dt><dd>No vazio cria um passo; numa forma edita o texto</dd>
     <dt>Tab</dt><dd>Cria o passo seguinte, ligado à direita</dd>
@@ -696,11 +696,11 @@ Diagram:`,
     <dt>E · F · B</dt><dd>Screen · Document · Data</dd>
     <dt>1 · 2 · 3 · 4</dt><dd>Start · End · Pause · Lane handoff</dd>
     <dt>N · L · C</dt><dd>Note · Swimlane · Connector</dd>
-    <dt>G</dt><dd>Geometric shape (rectangle with square or rounded corners, circle, triangle or line): drag on the board; then change the type, fill, colour and weight in the bar. It works as a container and carries what is inside it</dd>
+    <dt>G</dt><dd>Geometric shape (rectangle with square or rounded corners, circle, triangle or line): drag on the board; then change the type, fill, colour and weight in the bar. It goes on top of what is already on the board; sent to the back (Ctrl Shift [), it becomes a container and carries what is inside it</dd>
     <dt>T</dt><dd>Free text, no shape: click the board and type; size, bold, italic and colour in the bar. With no text it disappears</dd>
     <dt>M</dt><dd>Comment: click the board, type and press Enter. On a shape or arrow it stays attached to it (lemon yellow); on empty space it is fixed on the board (toasted yellow). Drag the dot to attach or detach; click to edit, the bin to delete. Left out of images and kept apart in the AI text</dd>
     <dt>I</dt><dd>Image: choose one or more files (PNG, JPEG, WebP, GIF). You can also paste a screenshot with Ctrl V or drop the file on the board. It resizes by the corners, keeping its proportions, and accepts arrows. Left out of the AI text</dd>
-    <dt>Ctrl ] · Ctrl [</dt><dd>Bring forward · send backward (with Shift: to front · to back). Geometric shapes and pictures stack among themselves; flowchart shapes among themselves, always above the arrows</dd>
+    <dt>Ctrl ] · Ctrl [</dt><dd>Bring forward · send backward (with Shift: to front · to back). All shapes share one stack; the arrows sit just below the lowest flowchart shape</dd>
     <dt>Ctrl G · Ctrl Shift G</dt><dd>Group · Ungroup the selected shapes: they are selected and moved together (a drawing aid only; it does not count towards the AI text)</dd>
     <dt>Double-click</dt><dd>On empty space creates a step; on a shape edits its text</dd>
     <dt>Tab</dt><dd>Creates the next step, connected to the right</dd>
@@ -817,7 +817,7 @@ function sampleDoc(){
   return d;
 }
 function newDoc(name){
-  const d = {id:uid('d'), name:name||T('untitled'), created:Date.now(), updated:Date.now(), nodes:[], edges:[], view:null};
+  const d = {id:uid('d'), name:name||T('untitled'), created:Date.now(), updated:Date.now(), nodes:[], edges:[], view:null, zo:1};
   store.docs[d.id] = d; return d;
 }
 if (!Object.keys(store.docs).length) { const s = sampleDoc(); store.docs[s.id] = s; store.current = s.id; }
@@ -1123,7 +1123,6 @@ function drawImg(c, n, pal){
   c.save(); c.translate(n.x, n.y);
   if (im.complete && im.naturalWidth) c.drawImage(im, -g.w/2, -g.h/2, g.w, g.h);
   else { c.fillStyle = pal.bg; c.fillRect(-g.w/2, -g.h/2, g.w, g.h); }
-  c.strokeStyle = pal.edge; c.globalAlpha = .35; c.lineWidth = 1; c.strokeRect(-g.w/2, -g.h/2, g.w, g.h); c.globalAlpha = 1;
   c.restore();
 }
 function drawNode(c, n, pal, opts){
@@ -1220,12 +1219,21 @@ function drawGeo(c, n, pal, opts){
   if (n.text && n.kind !== 'line' && opts.editing !== n.id) drawText(c, g.L, -hw + g.p, -hh + g.p + g.L.h/2, g.fs, false, 'left', pal.ink);
   c.restore();
 }
+const isFlow = n => n.type !== 'lane' && n.type !== 'geo' && n.type !== 'img';
+// Index in doc.nodes where the arrows are drawn: just below the first (lowest) flowchart shape, or on top when there is none.
+function edgeSlot(){ const k = doc.nodes.findIndex(isFlow); return k < 0 ? doc.nodes.length : k; }
+/* Diagrams saved before the shared stacking order drew lanes, then geometric shapes and pictures, then flowchart shapes:
+   reorder their nodes that way once (stable), so they look the same, and mark them (d.zo). */
+function migrateZ(d){
+  if (!d || d.zo) return; const r = n => n.type === 'lane' ? 0 : isFlow(n) ? 2 : 1;
+  d.nodes = d.nodes.map((n, i) => [r(n), i, n]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]); d.zo = 1;
+}
 function renderScene(c, pal, opts){
-  const lanes = doc.nodes.filter(n=>n.type==='lane'), rest = doc.nodes.filter(n=>n.type!=='lane' && n.type!=='geo' && n.type!=='img');
-  for (const n of lanes) drawLane(c, n, pal, opts);
-  for (const n of doc.nodes) if (n.type === 'geo') drawGeo(c, n, pal, opts); else if (n.type === 'img') drawImg(c, n, pal); // geometric shapes and pictures share one layer, stacked in array order (zOrder); it sits above lanes and below arrows and shapes
-  for (const e of doc.edges) drawEdge(c, e, pal, opts, opts.overlay && S.sel.has(e.id));
-  for (const n of rest) drawNode(c, n, pal, opts);
+  // Lanes at the bottom; then every other shape in doc.nodes order (zOrder), with the arrows drawn just below the lowest flowchart shape.
+  for (const n of doc.nodes) if (n.type === 'lane') drawLane(c, n, pal, opts);
+  const ek = edgeSlot(), edges = () => { for (const e of doc.edges) drawEdge(c, e, pal, opts, opts.overlay && S.sel.has(e.id)); };
+  doc.nodes.forEach((n, k) => { if (k === ek) edges(); if (n.type === 'geo') drawGeo(c, n, pal, opts); else if (n.type === 'img') drawImg(c, n, pal); else if (n.type !== 'lane') drawNode(c, n, pal, opts); });
+  if (ek === doc.nodes.length) edges();
 }
 let raf = 0;
 function draw(){ if (!raf) raf = requestAnimationFrame(frame); }
@@ -1322,8 +1330,8 @@ function saveView(){ clearTimeout(viewTimer); viewTimer = setTimeout(()=>{ doc.v
 function updateZoomLabel(){ $('#zoomPct').textContent = Math.round(view.z*100) + '%'; }
 
 /* ---------- hit testing ---------- */
-// A geometric shape is hit on its outline; a filled one also inside. It is tested after shapes and arrows, so what it contains stays clickable;
-// pictures are tested in the same pass, top of the stack first, as they share the geometric shapes' layer.
+// A geometric shape is hit on its outline; a filled one also inside, so an unfilled frame keeps what it contains clickable.
+// hitTest walks the stack from the top: shapes in reverse doc.nodes order with the arrows at their slot (edgeSlot), lanes last.
 function geoHit(n, p){
   const g = geom(n), hw = g.w/2, hh = g.h/2, dx = p.x-n.x, dy = p.y-n.y, tol = 7/view.z, filled = !!n.fill && n.kind !== 'line';
   let inside = false, border = false;
@@ -1344,14 +1352,21 @@ function insideNode(n, p){
   return Math.abs(dx) <= g.w/2 + 1 && Math.abs(dy) <= g.h/2 + 1;
 }
 function hitTest(p){
-  for (let k = doc.nodes.length-1; k >= 0; k--){ const n = doc.nodes[k]; if (n.type !== 'img' && insideNode(n, p)) return {kind:'node', id:n.id}; }
-  const tol = 7/view.z;
-  for (let k = doc.edges.length-1; k >= 0; k--){
-    const e = doc.edges[k], r = route(e); if (!r) continue;
-    if (e.label){ const m = labelPt(e, r), L = edgeLabelLayout(e); if (Math.abs(p.x-m.x) <= L.w/2+6 && Math.abs(p.y-m.y) <= L.h/2+5) return {kind:'edge', id:e.id}; }
-    const P_ = polyOf(r); for (let i=1;i<P_.length;i++) if (distSeg(p, P_[i-1], P_[i]) <= tol) return {kind:'edge', id:e.id};
+  const tol = 7/view.z, ek = edgeSlot();
+  const edgeHit = () => {
+    for (let k = doc.edges.length-1; k >= 0; k--){
+      const e = doc.edges[k], r = route(e); if (!r) continue;
+      if (e.label){ const m = labelPt(e, r), L = edgeLabelLayout(e); if (Math.abs(p.x-m.x) <= L.w/2+6 && Math.abs(p.y-m.y) <= L.h/2+5) return {kind:'edge', id:e.id}; }
+      const P_ = polyOf(r); for (let i=1;i<P_.length;i++) if (distSeg(p, P_[i-1], P_[i]) <= tol) return {kind:'edge', id:e.id};
+    }
+    return null;
+  };
+  if (ek === doc.nodes.length){ const h = edgeHit(); if (h) return h; }
+  for (let k = doc.nodes.length-1; k >= 0; k--){
+    const n = doc.nodes[k];
+    if (n.type !== 'lane' && (n.type === 'geo' ? geoHit(n, p) : insideNode(n, p))) return {kind:'node', id:n.id};
+    if (k === ek){ const h = edgeHit(); if (h) return h; }
   }
-  for (let k = doc.nodes.length-1; k >= 0; k--){ const n = doc.nodes[k]; if ((n.type === 'geo' && geoHit(n, p)) || (n.type === 'img' && insideNode(n, p))) return {kind:'node', id:n.id}; }
   for (let k = doc.nodes.length-1; k >= 0; k--){ const n = doc.nodes[k]; if (n.type === 'lane'){ const g = geom(n); if (p.x >= n.x && p.x <= n.x+g.hw && p.y >= n.y && p.y <= n.y+n.h) return {kind:'node', id:n.id}; } }
   return null;
 }
@@ -1448,11 +1463,12 @@ function glueLane(m, moving, orig){
 }
 function gluePass(d){ const moving = new Set(d.orig.keys()); for (const id of moving){ const n = N(id); if (n && n.type === 'lane') glueLane(n, moving, d.orig.get(id)); } }
 // What a lane or a closed geometric shape carries when it moves: shapes whose centre is inside it (and smaller geometric shapes / lines inside a geometric shape).
+// A geometric shape carries only what is stacked above it: one drawn on top of shapes does not pick them up; sent behind them, it becomes their container.
 function containerChildren(n){
   if (n.type === 'lane') return laneChildren(n);
   if (n.type !== 'geo' || n.kind === 'line') return [];
-  const g = geom(n), x0 = n.x-g.w/2, x1 = n.x+g.w/2, y0 = n.y-g.h/2, y1 = n.y+g.h/2, area = g.w*g.h;
-  return doc.nodes.filter(m => m !== n && m.type !== 'lane' && m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1 && (m.type !== 'geo' || m.kind === 'line' || m.w*m.h < area));
+  const g = geom(n), x0 = n.x-g.w/2, x1 = n.x+g.w/2, y0 = n.y-g.h/2, y1 = n.y+g.h/2, area = g.w*g.h, i = doc.nodes.indexOf(n);
+  return doc.nodes.filter((m, j) => j > i && m.type !== 'lane' && m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1 && (m.type !== 'geo' || m.kind === 'line' || m.w*m.h < area));
 }
 /* ---- groups ----
    Drawing aid only: shapes that share n.grp are selected and moved together. Not part of the AI text, Mermaid or exports. */
@@ -1854,15 +1870,24 @@ function onMove(e){
   }
   if (d.kind === 'georesize'){
     const n = N(d.id); if (!d.moved){ d.moved = true; checkpoint(); } const b = {...d.box}, min = n.kind === 'line' ? 0 : 12;
-    if (d.k.includes('w')) b.x0 = Math.min(Math.round(p.x), b.x1 - min);
-    if (d.k.includes('e')) b.x1 = Math.max(Math.round(p.x), b.x0 + min);
-    if (d.k.includes('n')) b.y0 = Math.min(Math.round(p.y), b.y1 - min);
-    if (d.k.includes('s')) b.y1 = Math.max(Math.round(p.y), b.y0 + min);
-    if (d.ratio){ // images keep their proportions: the corner opposite the handle stays fixed
+    S.guides = []; const snap = !e.altKey, kx = d.k.includes('w') ? 'x0' : d.k.includes('e') ? 'x1' : null, ky = d.k.includes('n') ? 'y0' : d.k.includes('s') ? 'y1' : null;
+    let px = p.x, py = p.y, sx = null, sy = null; // the dragged edges snap to other shapes' edges and centres (Alt: no snapping)
+    if (snap && kx){ sx = snapVal('x', p.x, n.id); if (sx) px = sx.at; }
+    if (snap && ky){ sy = snapVal('y', p.y, n.id); if (sy) py = sy.at; }
+    if (kx === 'x0') b.x0 = Math.min(Math.round(px), b.x1 - min);
+    if (kx === 'x1') b.x1 = Math.max(Math.round(px), b.x0 + min);
+    if (ky === 'y0') b.y0 = Math.min(Math.round(py), b.y1 - min);
+    if (ky === 'y1') b.y1 = Math.max(Math.round(py), b.y0 + min);
+    if (d.ratio){ // images keep their proportions: the corner opposite the handle stays fixed; only the closer of the two snaps applies
       const fx = d.k.includes('w') ? d.box.x1 : d.box.x0, fy = d.k.includes('n') ? d.box.y1 : d.box.y0;
-      const w = Math.max(24, Math.abs(p.x - fx), Math.abs(p.y - fy) * d.ratio), h = w / d.ratio;
+      if (sx && sy){ if (Math.abs(sx.d) <= Math.abs(sy.d)) sy = null; else sx = null; }
+      let w = Math.max(24, Math.abs(p.x - fx), Math.abs(p.y - fy) * d.ratio);
+      if (sx) w = Math.max(24, Math.abs(sx.at - fx)); else if (sy) w = Math.max(24, Math.abs(sy.at - fy) * d.ratio);
+      const h = w / d.ratio;
       b.x0 = d.k.includes('w') ? fx - w : fx; b.x1 = d.k.includes('w') ? fx : fx + w; b.y0 = d.k.includes('n') ? fy - h : fy; b.y1 = d.k.includes('n') ? fy : fy + h;
     }
+    if (sx && Math.abs(b[kx] - sx.at) < .5) S.guides.push({x:sx.at, a:Math.min(b.y0, sx.b.y0)-10, b:Math.max(b.y1, sx.b.y1)+10});
+    if (sy && Math.abs(b[ky] - sy.at) < .5) S.guides.push({y:sy.at, a:Math.min(b.x0, sy.b.x0)-10, b:Math.max(b.x1, sy.b.x1)+10});
     n.x = (b.x0+b.x1)/2; n.y = (b.y0+b.y1)/2; n.w = b.x1-b.x0; n.h = b.y1-b.y0; draw(); return;
   }
   if (d.kind === 'twresize'){
@@ -1920,6 +1945,16 @@ function onMove(e){
     for (const e2 of doc.edges) if (sel.has(e2.from) && sel.has(e2.to)) sel.add(e2.id);
     S.sel = expandGroups(sel); draw();
   }
+}
+// Nearest edge or centre of another shape along one axis, within the snap distance: {d, at, b} or null.
+function snapVal(axis, v, skip){
+  const th = 6/view.z; let best = null;
+  for (const n of doc.nodes){
+    if (n.type === 'lane' || n.id === skip) continue;
+    const b = bbox(n);
+    for (const at of axis === 'x' ? [b.x0, n.x, b.x1] : [b.y0, n.y, b.y1]){ const dd = at - v; if (Math.abs(dd) < th && (!best || Math.abs(dd) < Math.abs(best.d))) best = {d:dd, at, b}; }
+  }
+  return best;
 }
 function snapMove(d, dx, dy){
   const th = 6/view.z; let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;
@@ -2054,20 +2089,19 @@ function toggleStyle(prop){ const ns = selNodes().filter(n=>n.type!=='lane'); if
 function bumpFont(dir){ const ns = selNodes(); if (!ns.length) return; checkpoint();
   ns.forEach(n => { const cur = n.fs || 14; let i = FS.findIndex(f => f >= cur); if (i < 0) i = FS.length-1; if (FS[i] !== cur && dir < 0) i++; n.fs = FS[clamp(i+dir, 0, FS.length-1)]; }); changed(); }
 function setProp(list, prop, val){ checkpoint(); list.forEach(x => x[prop] = val); changed(); }
-/* Stacking order: shapes are drawn in three layers (lanes; geometric shapes + pictures; flowchart shapes and text, above the arrows).
-   Inside a layer the order of doc.nodes decides what is on top, so moving a node in the array moves it only past nodes of its own layer.
-   dir: 'front' / 'back' = to the top / bottom of its layer; 'fwd' / 'bwd' = one step past the next node of the same layer. */
-const zLayer = n => n.type === 'lane' ? 0 : (n.type === 'geo' || n.type === 'img') ? 1 : 2;
+/* Stacking order: lanes stay at the bottom; every other shape is stacked in doc.nodes order (the arrows sit at edgeSlot).
+   dir: 'front' / 'back' = to the top / bottom of the stack; 'fwd' / 'bwd' = one step, past the next shape above / below that overlaps it. */
 function zOrder(dir){
-  const a = doc.nodes, on = n => S.sel.has(n.id);
+  const a = doc.nodes, on = n => S.sel.has(n.id) && n.type !== 'lane';
   if (!a.some(on)) return;
   const before = a.map(n => n.id).join();
+  const over = (m, n) => { const p = bbox(m), q = bbox(n); return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1; };
   let next;
   if (dir === 'front' || dir === 'back'){ const s = a.filter(on), r = a.filter(n => !on(n)); next = dir === 'front' ? [...r, ...s] : [...s, ...r]; }
-  else { next = a.slice(); const up = dir === 'fwd';
-    for (let i = up ? next.length-1 : 0; up ? i >= 0 : i < next.length; i += up ? -1 : 1){
+  else { next = a.slice(); const up = dir === 'fwd', st = up ? -1 : 1;
+    for (let i = up ? next.length-1 : 0; up ? i >= 0 : i < next.length; i += st){
       const n = next[i]; if (!on(n)) continue;
-      let j = i + (up ? 1 : -1); while (j >= 0 && j < next.length && (on(next[j]) || zLayer(next[j]) !== zLayer(n))) j += up ? 1 : -1;
+      let j = i - st; while (j >= 0 && j < next.length && (on(next[j]) || next[j].type === 'lane' || !over(next[j], n))) j -= st;
       if (j < 0 || j >= next.length) continue;
       next.splice(i, 1); next.splice(j, 0, n); } }
   if (next.map(n => n.id).join() === before) return;
@@ -3506,7 +3540,7 @@ function renderDocs(){
   }
 }
 function openDoc(id){
-  endEdit(); cmCommit(); doc = store.docs[id]; store.current = id; reindex(); undoS = []; redoS = []; S.sel = new Set(); S.hover = null;
+  endEdit(); cmCommit(); doc = store.docs[id]; migrateZ(doc); store.current = id; reindex(); undoS = []; redoS = []; S.sel = new Set(); S.hover = null;
   $('#docName').value = doc.name; fitDocName();
   if (doc.view){ Object.assign(view, doc.view); draw(); } else fit();
   persistNow();
@@ -3697,7 +3731,7 @@ function packDoc(d){
   const eix = new Map(); let k = 0; for (const e of d.edges){ if ((e.from && !ids.has(e.from)) || (e.to && !ids.has(e.to))) continue; eix.set(e.id, (k++).toString(36)); }
   const c = (d.comments || []).filter(m => m.text).map(m => { const o = {x:Math.round(m.x), y:Math.round(m.y), text:m.text};
     if (ids.has(m.on)){ o.n = ids.get(m.on); o.dx = m.dx || 0; o.dy = m.dy || 0; } else if (eix.has(m.on)){ o.e = eix.get(m.on); o.t = m.t === undefined ? 0.5 : m.t; } return o; });
-  return c.length ? {v:1, n:d.name, nodes, edges, c} : {v:1, n:d.name, nodes, edges};
+  return c.length ? {v:1, z:1, n:d.name, nodes, edges, c} : {v:1, z:1, n:d.name, nodes, edges};
 }
 /* Everything that enters from outside (share links, imported JSON backups) is rebuilt field by field: known shape types only,
    finite numbers, bounded strings, known enum values, edges only between existing shapes, and bounded counts. */
@@ -3748,7 +3782,7 @@ function unpackDoc(o){
   // arrows get an id from their position, so the comments attached to them (c[].e) can find them again
   const edges = sanitizeEdges((Array.isArray(o.edges) ? o.edges : []).map((e, i) => e && typeof e === 'object' ? {...e, id:'x' + i.toString(36)} : e), nodes, true);
   const comments = sanitizeComments((Array.isArray(o.c) ? o.c : []).map(m => m && typeof m === 'object' ? {...m, id:'', on: m.n !== undefined ? String(m.n) : m.e !== undefined ? 'x' + m.e : undefined} : m), nodes, edges);
-  return {name:clipStr(o.n, 200), nodes, edges, comments};
+  return {name:clipStr(o.n, 200), nodes, edges, comments, zo:o.z === 1 ? 1 : 0}; // zo 0: a link made before the shared stacking order, reordered by migrateZ on open
 }
 function sanitizeComments(arr, nodes, edges){
   const nid = new Set(nodes.map(n => n.id)), eid = new Set(edges.map(e => e.id)), seen = new Set(), out = [];
@@ -3804,7 +3838,7 @@ async function openFromHash(){
     if (data.length > 600000) throw new Error('too long');
     const u = unpackDoc(JSON.parse(new TextDecoder().decode(await inflateRaw(unb64u(data), 8 * 1024 * 1024))));
     const base = u.name || T('untitled'), suf = T('sharedSuffix');
-    const d = newDoc(base.endsWith(suf) ? base : base + suf); d.nodes = u.nodes; d.edges = u.edges; d.comments = u.comments;
+    const d = newDoc(base.endsWith(suf) ? base : base + suf); d.nodes = u.nodes; d.edges = u.edges; d.comments = u.comments; d.zo = u.zo; migrateZ(d);
     openDoc(d.id); fit(); toast(T('linkOpened'));
   } catch(e){ toast(T('linkBad')); }
   history.replaceState(null, '', location.pathname + location.search); // so a refresh does not open it again
@@ -3816,7 +3850,7 @@ window.addEventListener('hashchange', () => { if (!EMBED) openFromHash(); });
 const FONT_FACES = ['400 14px "IBM Plex Sans"','600 14px "IBM Plex Sans"','italic 400 14px "IBM Plex Sans"','italic 600 14px "IBM Plex Sans"','400 14px "IBM Plex Mono"','600 14px "IBM Plex Mono"','italic 400 14px "IBM Plex Mono"','italic 600 14px "IBM Plex Mono"'];
 const fontsReady = (document.fonts ? Promise.all(FONT_FACES.map(f => document.fonts.load(f).catch(()=>null))).then(() => document.fonts.ready) : Promise.resolve()).catch(()=>{});
 setTool('select'); applyLang();
-doc = store.docs[store.current]; reindex();
+doc = store.docs[store.current]; migrateZ(doc); reindex();
 $('#docName').value = doc.name; fitDocName(); fontsReady.then(fitDocName);
 resize();
 if (doc.view) Object.assign(view, doc.view); else fit();
