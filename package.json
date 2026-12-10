@@ -3,9 +3,12 @@
   "private": true,
   "description": "Diagramico: editor de diagramas lógicos e user flows, com texto compacto para IA",
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server/server.js",
-    "test": "node --test server/test.js"
+    "test": "node --test server/test.js",
+    "build:offline": "node tools/build-offline.js"
   }
 }
