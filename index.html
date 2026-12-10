@@ -75,6 +75,7 @@ pre{margin:0;background:var(--code);border:1px solid var(--line);border-radius:1
 form.wl{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
 form.wl input{flex:1 1 240px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;font:15px var(--sans)}
 .chk{flex:1 1 100%;display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted);cursor:pointer}
+.hp-field{position:absolute!important;left:-9999px!important;width:1px!important;height:1px!important;opacity:0!important} /* honeypot field; a class, not style="", so the page needs no inline styles */
 form.wl .chk input[type=checkbox]{flex:none;width:18px;height:18px;min-width:18px;padding:0;margin:2px 0 0;border-radius:4px;accent-color:var(--accent);cursor:pointer}
 .fine2{margin:10px 0 0;font-size:13px;color:var(--muted);max-width:70ch}
 .msg{margin-top:10px;font-size:14px;color:var(--muted);min-height:1.4em}
@@ -267,7 +268,7 @@ details{border-bottom:1px solid var(--line);padding:14px 0}details summary{curso
       <form class="wl" id="wl" hidden>
         <input type="email" name="email" required autocomplete="email" data-i18n-ph="t_ph" aria-label="Email">
         <input type="text" name="uso" data-i18n-ph="t_use" aria-label="Uso" maxlength="140">
-        <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><!-- honeypot: bots fill it, Formspree drops those submissions -->
+        <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp-field"><!-- honeypot: bots fill it, Formspree drops those submissions -->
         <label class="chk"><input type="checkbox" name="consent" required><span data-i18n="t_consent"></span></label>
         <button class="btn btn--primary" type="submit" data-i18n="t_btn"></button>
       </form>
@@ -322,8 +323,11 @@ function track(name){
   if (!/^https?:$/.test(location.protocol) || /\.github\.io$/.test(location.hostname) || navigator.globalPrivacyControl === true || navigator.doNotTrack === '1') return;
   let r = ''; try { r = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) {}
   if (r === location.hostname) r = '';
-  fetch('/api/event', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json'}, body:JSON.stringify({e:name, r})}).catch(() => {});
+  // only when the server has usage counts switched on (STATS=on; off by default)
+  statsOn().then(on => { if (on) fetch('/api/event', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json'}, body:JSON.stringify({e:name, r})}).catch(() => {}); });
 }
+let statsP = null;
+function statsOn(){ return statsP || (statsP = fetch('/api/health', {cache:'no-store'}).then(x => x.ok ? x.json() : null).then(j => !!(j && j.stats)).catch(() => false)); }
 
 const AI = {
 pt:`DIAGRAM: Exemplo · Compra na loja online

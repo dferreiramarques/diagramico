@@ -172,3 +172,76 @@ test('usage counts: rate limit per IP', async () => {
     assert.deepEqual(codes, [204, 204, 204, 429, 429]);
   } finally { await s.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+/* ---------- strict Content-Security-Policy ----------
+   The live pages are served with scripts allowed by hash only (server/csp.js) and the offline build forbids inline styles as well.
+   These tests keep every page compatible with that, so a change cannot quietly need 'unsafe-inline' or 'unsafe-eval' again. */
+const ROOT = path.join(__dirname, '..');
+const { cspFor, inlineHashes } = require('./csp');
+function htmlPages(){
+  const out = ['/index.html', '/app/index.html'];
+  const walk = d => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })){ const p = d + '/' + e.name; if (e.isDirectory()) walk(p); else if (e.name.endsWith('.html')) out.push(p); } };
+  walk('/guides'); return out;
+}
+const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+test('strict CSP: pages have no inline handlers, inline styles, eval or external resources', () => {
+  for (const p of htmlPages()){
+    const h = read(p);
+    assert.doesNotMatch(h, /<[a-z][^<>]*\son[a-z]+\s*=\s*["']/i, p + ': inline event handler (blocked by script-src-attr)');
+    assert.doesNotMatch(h, /<[a-z][^<>]*\sstyle\s*=\s*["']/i, p + ': style="" attribute (blocked by style-src-attr); use a class');
+    assert.doesNotMatch(h, /setAttribute\(\s*['"]style['"]|\.cssText\s*=/, p + ': inline style set from script; use el.style.x');
+    assert.doesNotMatch(h, /\beval\(|new Function\(|document\.write\(|setTimeout\(\s*['"`]|setInterval\(\s*['"`]|javascript:/, p + ': eval-like code (needs unsafe-eval)');
+    for (const m of h.matchAll(/<(?:script|img|iframe)\b[^>]*\ssrc=["']([^"']+)|<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)/gi)){
+      const u = m[1] || m[2]; assert.ok(!/^(?:https?:)?\/\//i.test(u), `${p}: external resource ${u}`);
+    }
+  }
+});
+
+test('strict CSP: the server sends each page a policy with its own script hashes and no unsafe-inline', async () => {
+  const s = await start();
+  try {
+    for (const p of htmlPages()){
+      const r = await fetch(s.base + p.replace(/index\.html$/, '')); assert.equal(r.status, 200, p);
+      const csp = r.headers.get('content-security-policy'), dir = n => (csp.split(';').map(x => x.trim()).find(x => x.startsWith(n + ' ')) || '');
+      const { scripts, styles } = inlineHashes(read(p));
+      assert.ok(scripts.length > 0, p);
+      assert.doesNotMatch(dir('script-src'), /unsafe-inline|unsafe-eval/, p);
+      for (const hsh of scripts) assert.ok(dir('script-src').includes(hsh), `${p}: script hash missing`);
+      assert.equal(dir('script-src-attr'), "script-src-attr 'none'", p);
+      if (p === '/index.html') assert.match(dir('style-src'), /'unsafe-inline'/); // third-party Roadmaps embed injects styles
+      else {
+        assert.doesNotMatch(dir('style-src'), /unsafe-inline/, p);
+        for (const hsh of styles) assert.ok(dir('style-src').includes(hsh), `${p}: style hash missing`);
+        assert.equal(dir('style-src-attr'), "style-src-attr 'none'", p);
+      }
+      assert.match(csp, /frame-ancestors 'self'/);
+    }
+  } finally { await s.stop(); }
+});
+
+test('strict CSP: hashes are taken over LF line endings, as the browser does', () => {
+  const lf = '<script>\nlet a = 1;\nlet b = 2;\n</script><style>\na{color:red}\n</style>';
+  assert.equal(cspFor('/app/index.html', lf.replace(/\n/g, '\r\n')), cspFor('/app/index.html', lf));
+  assert.match(cspFor('/app/index.html', lf), /'sha256-[A-Za-z0-9+/]+=*'/);
+});
+
+test('test hook: window.__diagramico only with ?debug=1 on localhost', () => {
+  const h = read('/app/index.html');
+  const m = /^(.*)window\.__diagramico\s*=/m.exec(h); assert.ok(m, 'hook not found');
+  assert.match(m[1], /QS\.get\('debug'\) === '1' && \/\^\(localhost\|127\\\.0\\\.0\\\.1\|\\\[::1\\\]\)\$\/\.test\(location\.hostname\)/);
+  assert.equal(h.match(/window\.__diagramico\s*=/g).length, 1);
+});
+
+test('offline build: one file, strict CSP, all checks pass', () => {
+  const dir = tmp();
+  const r = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'tools/build-offline.js')], { env: { ...process.env, OFFLINE_OUT_DIR: dir }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const h = fs.readFileSync(path.join(dir, 'diagramico-offline.html'), 'utf8');
+  const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(h)[1];
+  assert.match(csp, /default-src 'none'/); assert.match(csp, /connect-src 'none'/); assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
+  const { scripts, styles } = inlineHashes(h);
+  for (const x of [...scripts, ...styles]) assert.ok(csp.includes(x), 'hash missing from offline CSP');
+  assert.doesNotMatch(h, /\bfetch\(|window\.__diagramico\s*=/);
+  assert.match(fs.readFileSync(path.join(dir, 'diagramico-offline.html.sha256.txt'), 'utf8'), /^[0-9a-f]{64}  diagramico-offline\.html\n$/);
+});

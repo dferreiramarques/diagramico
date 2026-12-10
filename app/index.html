@@ -3872,8 +3872,8 @@ const fromLink = !EMBED && (/^#[ds]=/.test(location.hash) || QS.has('t')); // ar
 if (fromLink) openFromHash();
 if (!EMBED){ if (isPhone) mobileNotice(); else if (!tourSeen && !fromLink) setTimeout(startTour, 600); }
 track('app_open');
-// expose for testing
-window.__diagramico = { exportAI: cm => exportAI(doc, cm), exportMermaid: cm => exportMermaid(doc, cm), state: S, view, doc: () => doc, importText: importFromText, redraw: () => draw(), loadSample: () => { const s = sampleDoc(); store.docs[s.id] = s; openDoc(s.id); return s; } };
+// Test hook for local tooling (tools/record-flow-gif.js): only with ?debug=1 on this machine (localhost), never on the public site or in the offline build.
+if (QS.get('debug') === '1' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__diagramico = { exportAI: cm => exportAI(doc, cm), exportMermaid: cm => exportMermaid(doc, cm), state: S, view, doc: () => doc, importText: importFromText, redraw: () => draw(), loadSample: () => { const s = sampleDoc(); store.docs[s.id] = s; openDoc(s.id); return s; } };
 })();
 </script>
 </body>

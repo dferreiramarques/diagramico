@@ -22,7 +22,8 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), APP = path.join(ROOT, 'app');
-const OUT_DIR = path.join(ROOT, 'dist'), OUT = path.join(OUT_DIR, 'diagramico-offline.html'), OUT_HASH = OUT + '.sha256.txt';
+/* OFFLINE_OUT_DIR (optional) writes somewhere else: the tests use it. */
+const OUT_DIR = process.env.OFFLINE_OUT_DIR ? path.resolve(process.env.OFFLINE_OUT_DIR) : path.join(ROOT, 'dist'), OUT = path.join(OUT_DIR, 'diagramico-offline.html'), OUT_HASH = OUT + '.sha256.txt';
 const TAG = '[OFFLINE BUILD]';
 const sha256 = (s, enc = 'base64') => crypto.createHash('sha256').update(s, 'utf8').digest(enc);
 
@@ -70,8 +71,8 @@ swap('shortUrl', /async function shortUrl\(\)\{[\s\S]*?\n\}\n/,
   `/* ${TAG} removed: short links (POST /api/short stored a diagram on the server). Never offered offline. */\nasync function shortUrl(){ throw new Error('offline'); }\n`);
 swap('short open', /if \(m\[1\] === 's'\)\{[\s\S]*?\n    \}\n/,
   `/* ${TAG} removed: opening a short link (GET /api/short/ID). */\n    if (m[1] === 's') throw new Error('offline build: no short links');\n`);
-swap('test hook', /window\.__diagramico\s*=/,
-  `/* ${TAG} test hook kept private: not exposed on window */ const __diagramicoTestHook =`);
+swap('test hook', /if \(QS\.get\('debug'\) === '1'[^\n]*?\) window\.__diagramico =/,
+  `/* ${TAG} test hook never exposed (the web version only exposes it with ?debug=1 on localhost) */ const __diagramicoTestHook =`);
 
 /* ---------- 3. Network guard ---------- */
 const guard = `<!-- ${TAG} network guard: runs before any other script. Second line of defence behind the Content-Security-Policy:

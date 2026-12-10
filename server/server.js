@@ -18,6 +18,7 @@
      TRUST_PROXY_HOPS     proxies in front of this server whose X-Forwarded-For entry can be trusted (default 1; 0 = use the socket address)
      RAILWAY_GIT_COMMIT_SHA / GIT_COMMIT   set by Railway (or by hand) to show which version is live in /api/health */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
+const { cspFor } = require('./csp');
 
 const ROOT = path.resolve(__dirname, '..');
 const int = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -147,7 +148,14 @@ function clientIp(req){
 
 /* ---------- responses ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon' };
-const HTML_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://roadmaps.monco.io; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://formspree.io https://roadmaps.monco.io; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
+/* HTML pages get a Content-Security-Policy built from their own inline blocks (server/csp.js): scripts by hash, no 'unsafe-inline'.
+   Cached per file and modification time, so an edited page gets new hashes on its next request. */
+const cspCache = new Map();
+function htmlCsp(file, urlPath, st){
+  const k = file + ':' + st.mtimeMs + ':' + st.size;
+  if (!cspCache.has(k)){ if (cspCache.size > 200) cspCache.clear(); cspCache.set(k, cspFor(urlPath, fs.readFileSync(file, 'utf8'))); }
+  return cspCache.get(k);
+}
 function secHeaders(req, h = {}){
   const o = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', ...h };
   if (String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https') o['Strict-Transport-Security'] = 'max-age=31536000';
@@ -185,7 +193,7 @@ function serveStatic(req, res, urlPath){
     const etag = `W/"${st.size}-${Math.floor(st.mtimeMs)}"`;
     const h = { 'Content-Type': type, ETag: etag, 'Last-Modified': st.mtime.toUTCString(),
       'Cache-Control': ext === '.woff2' ? 'public, max-age=31536000, immutable' : (ext === '.gif' || ext === '.png') ? 'public, max-age=86400' : 'no-cache' };
-    if (isHtml) h['Content-Security-Policy'] = HTML_CSP;
+    if (isHtml) h['Content-Security-Policy'] = htmlCsp(f, '/' + path.relative(ROOT, f).split(path.sep).join('/'), st);
     if (req.headers['if-none-match'] === etag){ res.writeHead(304, secHeaders(req, h)); return res.end(); }
     fs.readFile(f, (e, buf) => {
       if (e) return notFound(req, res);
