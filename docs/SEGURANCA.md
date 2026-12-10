@@ -29,6 +29,15 @@ Hoje o Diagramico é só cliente: não há contas, nem servidor, nem pedidos de 
 5. **Dados em claro no browser:** o `localStorage` não está cifrado, como em qualquer app deste tipo. Quem tem acesso à máquina ou a uma extensão com permissões de leitura vê os diagramas.
 6. **Domínio:** se o serviço do Railway for apagado e o CNAME `diagramico.monco.io` ficar a apontar para lá, alguém pode reclamar o endereço (*subdomain takeover*). Remover o registo DNS ao desativar o serviço.
 
+## Edição offline (um só ficheiro HTML)
+
+`npm run build:offline` gera `dist/diagramico-offline.html` (e o SHA-256 em `dist/diagramico-offline.html.sha256.txt`) para computadores com políticas rígidas: abre-se do disco (`file://`), sem servidor nem instalação.
+
+- **Sem rede:** CSP `default-src 'none'`, `connect-src 'none'`, sem frames, workers nem formulários; um script de guarda corre primeiro e desliga `fetch`, XHR, WebSocket, EventSource, `sendBeacon`, WebRTC (que a CSP não cobre), workers e `window.open`; o código do servidor (saúde, contagens, ligações curtas) é retirado na compilação.
+- **Sem `'unsafe-inline'` nem `'unsafe-eval'`:** cada bloco `<script>` e `<style>` só corre pelo seu SHA-256; `script-src-attr` e `style-src-attr` são `'none'`. Por isso o editor não usa atributos `style="…"` nem `on…="…"` (usar classes e `el.style.x`, que a CSP permite).
+- A compilação falha se ficar alguma referência externa, `fetch(`, `eval`, handler inline ou `style=` inline. Cada alteração vem marcada `[OFFLINE BUILD]` no ficheiro, com notas para quem revê no topo.
+- Os diagramas ficam no `localStorage` do browser, em claro. No Edge e no Chrome todos os ficheiros `file://` partilham o mesmo armazenamento: não abrir HTML local de origem desconhecida no mesmo browser.
+
 ## Para as Equipas (Fase 1 a 3 do roadmap)
 
 Quando houver contas, salas e comentários passam a existir riscos novos: autorização por papel feita **no servidor**, ligações de colaboração com tokens longos e revogáveis, validação de cada operação recebida por WebSocket (reutilizar `sanitizeNodes`/`sanitizeEdges`), limite de tamanho e de ritmo por sala, cabeçalhos de segurança (`frame-ancestors`, HSTS), CORS restrito, verificação do token Google no servidor, e cópias de segurança. O texto dos comentários continua a ser mostrado só com `textContent`.
