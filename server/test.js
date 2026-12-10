@@ -112,19 +112,19 @@ const ev = (base, body, headers = {}) => fetch(base + '/api/event', { method: 'P
 const KEY_OK = 'a-long-test-key-0123456789';
 
 test('robots.txt and sitemap.xml are served', async () => {
-  const s = await start({ STATS: 'off' });
+  const s = await start({});
   try {
     let r = await fetch(s.base + '/robots.txt'); assert.equal(r.status, 200); assert.match(await r.text(), /Sitemap: https:\/\//);
     for (const p of ['/guides/pt/', '/guides/en/', '/guides/guides.css', '/guides/en/expense-approval-flowchart/', '/guides/pt/fluxograma-ticket-suporte/']) assert.equal((await fetch(s.base + p)).status, 200, p);
     assert.equal((await fetch(s.base + '/guides/../README.md')).status, 404);
     r = await fetch(s.base + '/sitemap.xml'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /xml/); assert.match(await r.text(), /<urlset/);
     assert.equal((await (await fetch(s.base + '/api/health')).json()).stats, false);
-    assert.equal((await ev(s.base, { e: 'view' })).status, 404); // STATS=off
+    assert.equal((await ev(s.base, { e: 'view' })).status, 404); // STATS is off by default
   } finally { await s.stop(); }
 });
 
 test('usage counts: events, daily visitors, referrers, and what is refused', async () => {
-  const dir = tmp(), s = await start({ DATA_DIR: dir, STATS_KEY: KEY_OK });
+  const dir = tmp(), s = await start({ STATS: 'on', DATA_DIR: dir, STATS_KEY: KEY_OK });
   try {
     assert.equal((await (await fetch(s.base + '/api/health')).json()).stats, true);
     assert.equal((await ev(s.base, { e: 'view', r: 'www.Example.com' })).status, 204);
@@ -156,9 +156,9 @@ test('usage counts: events, daily visitors, referrers, and what is refused', asy
     assert.doesNotMatch(disk, /127\.0\.0\.1|Mozilla|script/);
   } finally { await s.stop(); }
   // totals survive a restart; without a key they cannot be read over HTTP
-  const s2 = await start({ DATA_DIR: dir, STATS_KEY: 'short' });
+  const s2 = await start({ STATS: 'on', DATA_DIR: dir, STATS_KEY: 'short' });
   try { assert.equal((await fetch(s2.base + '/api/stats', { headers: { Authorization: 'Bearer short' } })).status, 404); } finally { await s2.stop(); }
-  const s3 = await start({ DATA_DIR: dir, STATS_KEY: KEY_OK });
+  const s3 = await start({ STATS: 'on', DATA_DIR: dir, STATS_KEY: KEY_OK });
   try {
     const o = await (await fetch(s3.base + '/api/stats', { headers: { Authorization: 'Bearer ' + KEY_OK } })).json();
     assert.equal(o.total.n.view, 5);
@@ -166,7 +166,7 @@ test('usage counts: events, daily visitors, referrers, and what is refused', asy
 });
 
 test('usage counts: rate limit per IP', async () => {
-  const dir = tmp(), s = await start({ DATA_DIR: dir, STATS_RATE: '3' });
+  const dir = tmp(), s = await start({ STATS: 'on', DATA_DIR: dir, STATS_RATE: '3' });
   try {
     const codes = []; for (let i = 0; i < 5; i++) codes.push((await ev(s.base, { e: 'app_open' })).status);
     assert.deepEqual(codes, [204, 204, 204, 429, 429]);

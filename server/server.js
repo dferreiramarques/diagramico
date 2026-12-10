@@ -12,7 +12,7 @@
      SHORT_MAX_CHARS      largest accepted payload, in characters (default 120000)
      SHORT_MAX_ITEMS      most links stored (default 50000);  SHORT_MAX_BYTES  most payload bytes stored (default 50 MB)
      SHORT_RATE_WRITE     links one IP may create per hour (default 20);  SHORT_RATE_READ  lookups per IP per minute (default 240)
-     STATS                on|off  (default on: POST /api/event adds to daily totals in DATA_DIR/stats.json; no cookies, no ids, no IPs stored)
+     STATS                on|off  (default off; on enables it: POST /api/event adds to daily totals in DATA_DIR/stats.json; no cookies, no ids, no IPs stored)
      STATS_KEY            secret (16+ characters) that opens GET /api/stats with "Authorization: Bearer <key>"; without it the totals cannot be read over HTTP
      STATS_KEEP_DAYS      days of totals kept (default 400);  STATS_RATE  events one IP may send per minute (default 60)
      TRUST_PROXY_HOPS     proxies in front of this server whose X-Forwarded-For entry can be trusted (default 1; 0 = use the socket address)
@@ -33,7 +33,7 @@ const CFG = {
   rateWrite: int(process.env.SHORT_RATE_WRITE, 1, 100000, 20),
   rateRead: int(process.env.SHORT_RATE_READ, 1, 100000, 240),
   hops: int(process.env.TRUST_PROXY_HOPS, 0, 5, 1),
-  statsOn: !/^(0|off|false|no)$/i.test(process.env.STATS || ''),
+  statsOn: /^(1|on|true|yes)$/i.test(process.env.STATS || ''),
   statsKey: String(process.env.STATS_KEY || '').trim().length >= 16 ? String(process.env.STATS_KEY).trim() : '',
   statsKeep: int(process.env.STATS_KEEP_DAYS, 1, 3650, 400),
   rateEvent: int(process.env.STATS_RATE, 1, 100000, 60),

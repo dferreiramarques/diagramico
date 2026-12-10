@@ -160,7 +160,7 @@ Node sem dependências. Serve só uma lista fechada (`/index.html`, `/robots.txt
 
 ### Contagem anónima de utilização
 
-Serve para medir o marco da Fase 0 do roadmap sem serviços de terceiros (a CSP continua `connect-src 'self'` no editor). Ligada por defeito; `STATS=off` desliga.
+Serve para medir o marco da Fase 0 do roadmap sem serviços de terceiros (a CSP continua `connect-src 'self'` no editor). Desligada por defeito; `STATS=on` liga.
 
 - `POST /api/event` `{e, r}` → `204`. `e` é um de `view` (landing), `guide` (página de guia), `app_open`, `first_diagram` (primeira forma criada neste browser, lembrado em `localStorage` `diagramico.ev.first_diagram`), `export_ai` (copiar ou guardar o texto IA ou um prompt de Resumir/Guia) e `waitlist`. `r` é o domínio de origem (`document.referrer`), só guardado em `view` e `app_open`. Só aceita `application/json` até 400 bytes, 60 eventos/min por IP; bots conhecidos recebem `204` mas não contam.
 - No cliente é a função `track()` (uma na landing, outra no editor). Não envia nada no modo `EMBED`, em alojamento estático, nem com Do Not Track ou Global Privacy Control. O editor só envia se `/api/health` disser `stats: true`.
