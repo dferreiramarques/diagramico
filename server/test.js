@@ -245,3 +245,20 @@ test('offline build: one file, strict CSP, all checks pass', () => {
   assert.doesNotMatch(h, /\bfetch\(|window\.__diagramico\s*=/);
   assert.match(fs.readFileSync(path.join(dir, 'diagramico-offline.html.sha256.txt'), 'utf8'), /^[0-9a-f]{64}  diagramico-offline\.html\n$/);
 });
+
+test('offline edition: served as a download, with a SHA-256 that matches a local build at the same commit', async () => {
+  const s = await start({ GIT_COMMIT: 'abc1234def5678', RAILWAY_GIT_COMMIT_SHA: '' });
+  try {
+    const r = await fetch(s.base + '/download/diagramico-offline.html'); assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-disposition'), /^attachment; filename="diagramico-offline\.html"$/);
+    assert.match(r.headers.get('content-security-policy'), /^sandbox/);
+    const body = await r.text(), sha = require('node:crypto').createHash('sha256').update(body, 'utf8').digest('hex');
+    assert.equal(r.headers.get('x-diagramico-sha256'), sha);
+    const h = await fetch(s.base + '/download/diagramico-offline.html.sha256.txt'); assert.equal(h.status, 200);
+    assert.equal(await h.text(), `${sha}  diagramico-offline.html\n`);
+    assert.match(body, /built from source commit abc1234/);
+    assert.equal(sha, require('../tools/build-offline').buildOffline({ commit: 'abc1234' }).sha256); // reproducible
+    assert.equal((await fetch(s.base + '/download/', { method: 'GET' })).status, 404);
+    assert.equal((await fetch(s.base + '/download/diagramico-offline.html', { method: 'POST' })).status, 405);
+  } finally { await s.stop(); }
+});

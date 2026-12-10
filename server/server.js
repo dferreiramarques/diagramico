@@ -19,6 +19,7 @@
      RAILWAY_GIT_COMMIT_SHA / GIT_COMMIT   set by Railway (or by hand) to show which version is live in /api/health */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
 const { cspFor } = require('./csp');
+const { buildOffline } = require('../tools/build-offline');
 
 const ROOT = path.resolve(__dirname, '..');
 const int = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -205,6 +206,33 @@ function serveStatic(req, res, urlPath){
     });
   });
 }
+/* ---------- offline edition: /download/diagramico-offline.html (+ .sha256.txt) ----------
+   Built from the deployed source by tools/build-offline.js, so it always matches the live editor and is byte-for-byte what
+   "npm run build:offline" produces at the same commit (anyone can rebuild it and compare the SHA-256). Built on first request and
+   rebuilt if the editor's source file changes. Served as a download (attachment), never rendered on this origin. */
+const OFFLINE_NAME = 'diagramico-offline.html', OFFLINE_SRC = [path.join(ROOT, 'app/index.html'), path.join(ROOT, 'assets/nimble/behaviors.js')];
+let offline = null;
+function offlineBuild(){
+  const key = OFFLINE_SRC.map(f => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } }).join(':');
+  if (!offline || offline.key !== key){
+    const b = buildOffline({ commit: CFG.commit || undefined });
+    offline = { key, html: Buffer.from(b.html, 'utf8'), sha256: b.sha256, gz: zlib.gzipSync(Buffer.from(b.html, 'utf8'), { level: 9 }) };
+  }
+  return offline;
+}
+function serveOffline(req, res, which){
+  let o; try { o = offlineBuild(); } catch (e) { console.error('offline build failed:', e.message); return notFound(req, res); }
+  const etag = `"${o.sha256.slice(0, 32)}${which}"`;
+  const h = which === 'hash'
+    ? { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache', ETag: etag }
+    : { 'Content-Type': 'text/html; charset=utf-8', 'Content-Disposition': `attachment; filename="${OFFLINE_NAME}"`, 'Cache-Control': 'no-cache', ETag: etag,
+        'Content-Security-Policy': "sandbox; default-src 'none'", 'X-Diagramico-SHA256': o.sha256 };
+  if (req.headers['if-none-match'] === etag){ res.writeHead(304, secHeaders(req, h)); return res.end(); }
+  let buf = which === 'hash' ? Buffer.from(`${o.sha256}  ${OFFLINE_NAME}\n`) : o.html;
+  if (which === 'file' && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))){ buf = o.gz; h['Content-Encoding'] = 'gzip'; h.Vary = 'Accept-Encoding'; }
+  h['Content-Length'] = buf.length; res.writeHead(200, secHeaders(req, h)); res.end(req.method === 'HEAD' ? undefined : buf);
+}
+
 function notFound(req, res){ res.writeHead(404, secHeaders(req, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })); res.end(req.method === 'HEAD' ? undefined : 'Not found'); }
 
 /* ---------- routes ---------- */
@@ -276,6 +304,8 @@ async function handle(req, res){
   if (p === '/app' && get){ res.writeHead(301, secHeaders(req, { Location: '/app/' + url.search })); return res.end(); }
   if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not found' });
   if (!get) { res.writeHead(405, secHeaders(req, { Allow: 'GET, HEAD' })); return res.end(); }
+  if (p === '/download/' + OFFLINE_NAME) return serveOffline(req, res, 'file');
+  if (p === '/download/' + OFFLINE_NAME + '.sha256.txt') return serveOffline(req, res, 'hash');
   return serveStatic(req, res, p);
 }
 

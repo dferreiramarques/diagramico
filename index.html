@@ -118,6 +118,20 @@ details{border-bottom:1px solid var(--line);padding:14px 0}details summary{curso
 .lp-center .btn{margin-top:4px}
 .fmts{margin-top:28px}.fmts .sub{margin-bottom:8px}
 .kfoot{font-size:13px;color:var(--muted);margin:12px 2px 0}
+/* offline edition */
+.split--top{align-items:start}
+.split--top > *{min-width:0} /* the long command line scrolls inside its box instead of widening the column on phones */
+.checks{margin:18px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.checks li{padding-left:24px;position:relative;font-size:15px}
+.checks li::before{content:"";position:absolute;left:3px;top:.45em;width:9px;height:5px;border-left:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(-45deg)}
+.off-card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow)}
+.off-card h3{margin:0;font:600 16px var(--mono);word-break:break-all}
+.off-card .sub2{margin:0;color:var(--muted);font-size:14px}
+.off-card .btn{align-self:flex-start;margin:6px 0 4px}
+.off-card .lbl{font:500 12px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:10px 0 6px}
+.off-card .hash{display:block;font:12px/1.5 var(--mono);word-break:break-all;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink)}
+.off-card pre{padding:8px 10px;border-radius:8px;font-size:12px}
+.off-card .fine{margin:4px 0 0;font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -129,6 +143,7 @@ details{border-bottom:1px solid var(--line);padding:14px 0}details summary{curso
     </a>
     <nav class="nav" aria-label="Sections">
       <a href="#ai" data-i18n="nav_ai"></a>
+      <a href="#offline" data-i18n="nav_off"></a>
       <a href="#plans" data-i18n="nav_plans"></a>
       <a href="#roadmap" data-i18n="nav_road"></a>
       <a href="#faq" data-i18n="nav_faq"></a>
@@ -232,6 +247,36 @@ details{border-bottom:1px solid var(--line);padding:14px 0}details summary{curso
       </div>
       <div class="fmts"><p class="sub" data-i18n="fmt_p"></p>
         <div class="formats"><span>Texto IA</span><span>Mermaid</span><span>SVG</span><span>PNG</span><span>JSON</span><span>draw.io</span><span>Visio (.vsdx)</span></div></div>
+    </div>
+  </section>
+
+  <section class="lp-sec band" id="offline">
+    <div class="wrap">
+      <div class="split split--top">
+        <div>
+          <div class="lp-head">
+            <div class="eyebrow" data-i18n="o_e"></div>
+            <h2 data-i18n="o_h"></h2>
+            <p data-i18n="o_p"></p>
+          </div>
+          <ul class="checks">
+            <li data-i18n="o_l1"></li><li data-i18n="o_l2"></li><li data-i18n="o_l3"></li><li data-i18n="o_l4"></li><li data-i18n="o_l5"></li>
+          </ul>
+        </div>
+        <div class="off-card">
+          <h3>diagramico-offline.html</h3>
+          <p class="sub2" data-i18n="o_meta"></p>
+          <a class="btn btn--primary" id="offBtn" href="download/diagramico-offline.html" download hidden data-i18n="o_btn"></a>
+          <div id="offInfo" hidden>
+            <div class="lbl">SHA-256</div>
+            <code class="hash" id="offHash"></code>
+            <div class="lbl" data-i18n="o_verify"></div>
+            <pre>Get-FileHash .\diagramico-offline.html -Algorithm SHA256</pre>
+          </div>
+          <p class="fine" id="offNone" hidden data-i18n="o_none"></p>
+          <p class="fine" data-i18n="o_build"></p>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -487,6 +532,14 @@ en:[
 };
 const I18N = {
 pt:{
+  nav_off:'Offline', o_e:'Edição offline', o_h:'Para computadores de trabalho com políticas rígidas',
+  o_p:'O mesmo editor num único ficheiro HTML que abres a partir do disco. Sem instalação, sem servidor e sem rede: feito para portáteis com políticas de segurança apertadas e para uma revisão rápida pela tua equipa de TI.',
+  o_l1:'Sem acesso à rede: bloqueado pela política de segurança do ficheiro e desligado no próprio código', o_l2:'Nada vem de fora: tipos de letra, estilos e scripts estão dentro do ficheiro',
+  o_l3:"Política estrita: sem 'unsafe-inline' nem 'unsafe-eval'; cada script só corre pelo seu hash", o_l4:'Os diagramas ficam no browser desse computador; exporta em JSON para teres cópias',
+  o_l5:'Notas para quem revê no topo do ficheiro, e cada alteração marcada [OFFLINE BUILD]',
+  o_meta:'Um ficheiro · cerca de 1,3 MB · abre no Edge e no Chrome', o_btn:'Descarregar a edição offline', o_verify:'Verificar no Windows (PowerShell)',
+  o_none:'A transferência é servida por diagramico.monco.io. Aqui, gera o ficheiro a partir do código com npm run build:offline.',
+  o_build:'Gerado a partir do mesmo código que este site. Se o gerares tu (npm run build:offline) a partir do mesmo commit, o hash é igual.',
   c_h:'Exemplo: do diagrama ao assistente de suporte', c_p:'Dois processos simples, desenhados no Diagramico e exportados como texto. Colamos esse texto numa IA e fazemos uma pergunta de cliente: a resposta vem só do que está nos diagramas.',
   c_txt:'Ver o texto exportado', c_bot:'Assistente de suporte', c_ex:'exemplo ilustrativo',
   c_note:'Exemplo ilustrativo: a resposta foi escrita por uma IA (Claude) apenas a partir do texto dos dois diagramas, e apresentada aqui como uma conversa de suporte. O Diagramico não inclui um assistente: gera o texto que colas no que já usas.',
@@ -513,13 +566,21 @@ pt:{
   q_h:'Perguntas frequentes',
   q1:'Quanto custa?', a1:'A app é gratuita e não pede registo. Os planos para equipas ainda estão em preparação.',
   q2:'Onde ficam os meus diagramas?', a2:'No teu browser (localStorage). Os diagramas não são enviados para um servidor, a não ser que geres uma ligação curta: nesse caso o servidor guarda uma cópia desse diagrama durante 90 dias desde a última abertura. Usa Diagramas → Guardar cópia de segurança para mudar de computador ou proteger o trabalho.',
-  q7:'O site segue-me?', a7:'Não. Contamos apenas totais diários e anónimos: visitas à página e aos guias, aberturas do editor, o primeiro diagrama, exportações de texto para IA, inscrições na lista de espera e o site de onde vieste. Sem cookies, sem identificadores, sem serviços de terceiros e sem nada do conteúdo dos diagramas; o endereço IP não é guardado. Se o teu browser pedir para não ser seguido (Do Not Track ou Global Privacy Control), nem isso contamos.',
+  q7:'O site segue-me?', a7:'Não. Sem cookies, sem identificadores e sem análises de terceiros, e os teus diagramas nunca saem do browser, a não ser que os exportes ou partilhes. Por defeito, o site não conta nada. Se a contagem anónima estiver ligada, limita-se a totais diários (visitas à página e aos guias, aberturas do editor, exportações e o site de onde vieste), nunca inclui o conteúdo dos diagramas nem guarda o endereço IP, e respeita sempre o Do Not Track e o Global Privacy Control. A edição offline não envia nada.',
   q3:'Funciona em telemóvel?', a3:'Não: foi pensado para computador e tablet, e num telemóvel o quadro fica demasiado pequeno para desenhar.',
   q4:'Posso importar diagramas que já tenho?', a4:'Sim: draw.io (.drawio), Visio (.vsdx, incluindo exportações do Lucidchart), texto IA e Mermaid. Um relatório mostra o que mudou.',
   f4_t:'Inspirado em BPMN', f4_p:'Símbolos que a tua equipa já reconhece (eventos, swimlanes e gateways XOR, AND, OR), sem seres obrigado a seguir a convenção à risca. O que conta é o fluxo ficar claro.',
   q6:'É um modelador BPMN 2.0?', a6:'Não. Inspira-se na notação BPMN, mas o objetivo é desenhar com facilidade e documentar com IA, não cumprir a norma: não tem tarefas tipificadas nem fluxos de mensagem, não valida o modelo e não exporta XML BPMN. Se precisas de execução ou de validação formal, usa uma ferramenta dedicada.',
   q5:'O editor é código aberto?', a5:'Sim, o editor é de código aberto, com licença MIT. É um único ficheiro HTML sem dependências, e o código está no GitHub.', gh:'Código no GitHub'},
 en:{
+  nav_off:'Offline', o_e:'Offline edition', o_h:'For locked-down work computers',
+  o_p:'The same editor as one HTML file you open from disk. No install, no server and no network: made for laptops with strict security policies and for a quick review by your IT team.',
+  o_l1:'No network access: blocked by the file’s security policy and switched off in the code itself', o_l2:'Nothing loaded from outside: fonts, styles and scripts are inside the file',
+  o_l3:"Strict policy: no 'unsafe-inline', no 'unsafe-eval'; every script runs only by its hash", o_l4:'Your diagrams stay in the browser on that computer; export JSON for backups',
+  o_l5:'Reviewer notes at the top of the file, and every change marked [OFFLINE BUILD]',
+  o_meta:'One file · about 1.3 MB · opens in Edge and Chrome', o_btn:'Download the offline edition', o_verify:'Check it on Windows (PowerShell)',
+  o_none:'The download is served by diagramico.monco.io. Here, build the file from the source with npm run build:offline.',
+  o_build:'Built from the same source as this site. Build it yourself (npm run build:offline) from the same commit and the hash matches.',
   c_h:'Example: from diagram to support assistant', c_p:'Two simple processes, drawn in Diagramico and exported as text. We paste that text into an AI and ask a customer question: the answer comes only from what is in the diagrams.',
   c_txt:'See the exported text', c_bot:'Support assistant', c_ex:'illustrative example',
   c_note:'Illustrative example: the answer was written by an AI (Claude) using only the text of the two diagrams, and shown here as a support chat. Diagramico does not include an assistant: it produces the text you paste into the one you already use.',
@@ -546,7 +607,7 @@ en:{
   q_h:'Frequently asked questions',
   q1:'How much does it cost?', a1:'The app is free and needs no sign-up. Team plans are still being prepared.',
   q2:'Where are my diagrams stored?', a2:'In your browser (localStorage). Diagrams are not sent to a server, unless you create a short link: then the server keeps a copy of that diagram for 90 days since it was last opened. Use Diagrams → Save backup to switch computers or protect your work.',
-  q7:'Does the site track me?', a7:'No. We only count anonymous daily totals: visits to the page and the guides, editor opens, the first diagram, AI text exports, waitlist sign-ups and the site you came from. No cookies, no identifiers, no third-party services and nothing from the content of your diagrams; your IP address is not stored. If your browser asks not to be tracked (Do Not Track or Global Privacy Control), we do not count even that.',
+  q7:'Does the site track me?', a7:'No. No cookies, no identifiers and no third-party analytics, and your diagrams never leave your browser unless you export or share them. By default the site counts nothing. If anonymous counting is switched on, it is limited to daily totals (page and guide visits, editor opens, exports and the site you came from), never includes diagram content or stores your IP address, and always respects Do Not Track and Global Privacy Control. The offline edition sends nothing at all.',
   q3:'Does it work on a phone?', a3:'No: it is designed for computers and tablets, and on a phone the board is too small to draw on.',
   q4:'Can I import diagrams I already have?', a4:'Yes: draw.io (.drawio), Visio (.vsdx, including Lucidchart exports), AI text and Mermaid. A report shows what changed.',
   f4_t:'BPMN-inspired', f4_p:'Symbols your team already recognises (events, swimlanes and XOR, AND, OR gateways), without having to follow the convention to the letter. What matters is a clear flow.',
@@ -584,6 +645,12 @@ function apply(){
   const f = $('#demo'), src = 'app/?embed=1&lang=' + lang; if (f.getAttribute('src') !== src) f.setAttribute('src', src);
   document.title = lang === 'pt' ? 'Diagramico · Desenha o fluxo, a IA escreve a documentação' : 'Diagramico · Draw the flow, let AI write the documentation';
 }
+/* Offline edition: the server builds it from the live source (server/server.js) and publishes its SHA-256. On static hosting
+   (no server) the download is hidden and the page says how to build it. */
+fetch('download/diagramico-offline.html.sha256.txt', {cache:'no-store'}).then(r => r.ok ? r.text() : Promise.reject()).then(txt => {
+  const h = (/^[0-9a-f]{64}/.exec(txt) || [])[0]; if (!h) throw 0;
+  $('#offHash').textContent = h; $('#offBtn').hidden = false; $('#offInfo').hidden = false;
+}).catch(() => { $('#offNone').hidden = false; });
 $('#lang').onclick = () => { lang = lang === 'pt' ? 'en' : 'pt'; try { localStorage.setItem(KEY, lang); } catch (e) {} apply(); };
 
 if (WAITLIST_URL){

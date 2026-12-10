@@ -22,14 +22,16 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), APP = path.join(ROOT, 'app');
-/* OFFLINE_OUT_DIR (optional) writes somewhere else: the tests use it. */
-const OUT_DIR = process.env.OFFLINE_OUT_DIR ? path.resolve(process.env.OFFLINE_OUT_DIR) : path.join(ROOT, 'dist'), OUT = path.join(OUT_DIR, 'diagramico-offline.html'), OUT_HASH = OUT + '.sha256.txt';
 const TAG = '[OFFLINE BUILD]';
 const sha256 = (s, enc = 'base64') => crypto.createHash('sha256').update(s, 'utf8').digest(enc);
 
 /* Line endings: the HTML parser turns CRLF into LF before the browser hashes an inline block, so the whole page is built with LF
    (Windows checkouts may have CRLF), or the CSP hashes below would not match and the browser would refuse to run the code. */
 const lf = s => s.replace(/\r\n?/g, '\n');
+/* Builds the page and returns it with its SHA-256. commit: the source commit to name in the reviewer header (the server passes the
+   deployed commit); without it, git is asked. Pure apart from reading the source files, so the server can call it too. */
+function buildOffline({ commit } = {}){
+/* (body not indented: several template literals below are multi-line text that goes into the file as written) */
 let html = lf(fs.readFileSync(path.join(APP, 'index.html'), 'utf8'));
 
 /* Replace exactly one occurrence, or fail loudly: if the editor changes, the build must not silently ship a network call. */
@@ -120,8 +122,8 @@ swap('csp', /<meta http-equiv="Content-Security-Policy" content="[^"]*">/,
   `<!-- ${TAG} Content-Security-Policy: nothing may be loaded or sent; only the inline blocks below, by their SHA-256, may run. -->\n<meta http-equiv="Content-Security-Policy" content="${CSP}">`);
 
 /* ---------- 6. Reviewer header ---------- */
-let commit = 'unknown';
-try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT }).toString().trim() + (execFileSync('git', ['status', '--porcelain', '--', 'app', 'assets', 'tools'], { cwd: ROOT }).toString().trim() ? '-modified' : ''); } catch (e) {}
+if (!commit){ commit = 'unknown';
+try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT }).toString().trim() + (execFileSync('git', ['status', '--porcelain', '--', 'app', 'assets', 'tools'], { cwd: ROOT }).toString().trim() ? '-modified' : ''); } catch (e) {} }
 const header = `<!--
   =================================================================================================================================
   DIAGRAMICO - OFFLINE EDITION              REVIEWER NOTES                    built from source commit ${commit}
@@ -154,9 +156,18 @@ const header = `<!--
 `;
 swap('doctype', /^<!doctype html>\n/i, `<!doctype html>\n${header}`);
 
-/* ---------- write ---------- */
-fs.mkdirSync(OUT_DIR, { recursive: true });
-fs.writeFileSync(OUT, html);
-const fileHash = crypto.createHash('sha256').update(fs.readFileSync(OUT)).digest('hex');
-fs.writeFileSync(OUT_HASH, `${fileHash}  diagramico-offline.html\n`);
-console.log(`${path.relative(ROOT, OUT)}  ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB  sha256 ${fileHash}  (commit ${commit})`);
+  return { html, sha256: crypto.createHash('sha256').update(html, 'utf8').digest('hex'), commit };
+}
+
+module.exports = { buildOffline };
+
+/* ---------- command line: write dist/diagramico-offline.html and its .sha256.txt ---------- */
+if (require.main === module){
+  /* OFFLINE_OUT_DIR (optional) writes somewhere else: the tests use it. */
+  const OUT_DIR = process.env.OFFLINE_OUT_DIR ? path.resolve(process.env.OFFLINE_OUT_DIR) : path.join(ROOT, 'dist'), OUT = path.join(OUT_DIR, 'diagramico-offline.html');
+  const { html, sha256: fileHash, commit } = buildOffline();
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.writeFileSync(OUT, html);
+  fs.writeFileSync(OUT + '.sha256.txt', `${fileHash}  diagramico-offline.html\n`);
+  console.log(`${path.relative(ROOT, OUT)}  ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB  sha256 ${fileHash}  (commit ${commit})`);
+}
