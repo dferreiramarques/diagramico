@@ -1,7 +1,7 @@
 /* Records the animated GIFs shown on the landing page (assets/flow-pt.gif and assets/flow-en.gif).
 
    How to run (the app must be served over http, with a tiny server that also accepts POST /__save?path=assets/<name>.gif):
-   1. Open http://127.0.0.1:<port>/app/ in a 960x540 window.
+   1. Open http://127.0.0.1:<port>/app/?debug=1 (the test hook window.__diagramico only exists with ?debug=1 on localhost) in a 960x540 window.
    2. Paste this whole file in the DevTools console. It defines window.__rec(L) (records the frames of a scripted drawing session
       by dispatching real pointer and keyboard events, then compositing the app canvas with a cursor and a caption) and window.__encode().
    3. const L = {pt: {...}, en: {...}} (texts below), then:

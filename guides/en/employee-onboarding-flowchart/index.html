@@ -190,7 +190,10 @@ MG3 &gt; MG2</pre></div>
   if (/^https?:$/.test(location.protocol) && !/\.github\.io$/.test(location.hostname) && navigator.globalPrivacyControl !== true && navigator.doNotTrack !== '1') {
     var r = ''; try { r = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) {}
     if (r === location.hostname) r = '';
-    fetch('/api/event', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ e: 'guide', r: r }) }).catch(function () {});
+    // only when the server has usage counts switched on (STATS=on; off by default)
+    fetch('/api/health', { cache: 'no-store' }).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
+      if (j && j.stats) fetch('/api/event', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ e: 'guide', r: r }) }).catch(function () {});
+    }).catch(function () {});
   }
 })();
 </script>

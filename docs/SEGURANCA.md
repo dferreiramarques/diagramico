@@ -24,10 +24,20 @@ Hoje o Diagramico é só cliente: não há contas, nem servidor, nem pedidos de 
 
 1. **Clickjacking:** a app pode ser incorporada por qualquer site (não há `frame-ancestors`; isso só se define com um cabeçalho HTTP, não com `<meta>`). Sem contas, o impacto é baixo; **tem de ser fechado antes de haver login** (cabeçalho `Content-Security-Policy: frame-ancestors 'self'` e `X-Frame-Options` no servidor). A landing e a demo usam `iframe` do próprio domínio, que continua a ser permitido.
 2. ~~Tipos de letra do Google~~ **Feito (2026-10-13):** o IBM Plex é servido localmente (subconjuntos latin e latin-ext, cerca de 500 KB no total, mas só se descarrega o que a página usa). A política de segurança deixou de permitir a Google.
-3. **`'unsafe-inline'` no script:** como o editor é um único ficheiro com o código inline, a política tem de o permitir. Um XSS futuro passaria, mas não conseguiria enviar dados para fora (`connect-src 'self'`). Dividir o código em ficheiros externos permitiria retirar o `'unsafe-inline'`.
-4. **`window.__diagramico`:** ponteiro de teste exposto globalmente (exportar, importar, estado). Não é explorável hoje, mas convém tirá-lo da versão de produção.
+3. ~~`'unsafe-inline'` no script~~ **Feito (2026-12-10):** o servidor envia a cada página HTML uma CSP feita a partir do seu próprio conteúdo (`server/csp.js`): cada bloco `<script>` inline só corre pelo seu SHA-256 (calculado com fins de linha LF, como faz o browser), com `script-src-attr 'none'`. No editor e nos guias os estilos também vão por hash, com `style-src-attr 'none'`; a landing mantém `'unsafe-inline'` só nos estilos, porque o embed do Roadmaps (terceiro) injeta os seus. A `<meta>` CSP das páginas continua com `'unsafe-inline'` para alojamento estático; com as duas, vale a mais restrita. Os testes (`npm test`) falham se uma página voltar a ter handlers `on…=`, atributos `style=`, `eval` ou recursos externos.
+4. ~~`window.__diagramico`~~ **Feito (2026-12-10):** o ponteiro de teste só existe com `?debug=1` em `localhost`; a edição offline nunca o expõe.
 5. **Dados em claro no browser:** o `localStorage` não está cifrado, como em qualquer app deste tipo. Quem tem acesso à máquina ou a uma extensão com permissões de leitura vê os diagramas.
 6. **Domínio:** se o serviço do Railway for apagado e o CNAME `diagramico.monco.io` ficar a apontar para lá, alguém pode reclamar o endereço (*subdomain takeover*). Remover o registo DNS ao desativar o serviço.
+
+## Edição offline (um só ficheiro HTML)
+
+`npm run build:offline` gera `dist/diagramico-offline.html` (e o SHA-256 em `dist/diagramico-offline.html.sha256.txt`) para computadores com políticas rígidas: abre-se do disco (`file://`), sem servidor nem instalação.
+
+- **Sem rede:** CSP `default-src 'none'`, `connect-src 'none'`, sem frames, workers nem formulários; um script de guarda corre primeiro e desliga `fetch`, XHR, WebSocket, EventSource, `sendBeacon`, WebRTC (que a CSP não cobre), workers e `window.open`; o código do servidor (saúde, contagens, ligações curtas) é retirado na compilação.
+- **Sem `'unsafe-inline'` nem `'unsafe-eval'`:** cada bloco `<script>` e `<style>` só corre pelo seu SHA-256; `script-src-attr` e `style-src-attr` são `'none'`. Por isso o editor não usa atributos `style="…"` nem `on…="…"` (usar classes e `el.style.x`, que a CSP permite).
+- A compilação falha se ficar alguma referência externa, `fetch(`, `eval`, handler inline ou `style=` inline. Cada alteração vem marcada `[OFFLINE BUILD]` no ficheiro, com notas para quem revê no topo.
+- **Transferência no site:** a landing (secção *Edição offline*) oferece `/download/diagramico-offline.html` e mostra o seu SHA-256 (`/download/diagramico-offline.html.sha256.txt`). O servidor gera o ficheiro a partir do código publicado com a mesma função (`buildOffline`), por isso é byte a byte igual ao de `npm run build:offline` no mesmo commit: qualquer pessoa pode gerá-lo e comparar. É servido como anexo (`Content-Disposition: attachment`, `CSP: sandbox`), nunca aberto na origem do site.
+- Os diagramas ficam no `localStorage` do browser, em claro. No Edge e no Chrome todos os ficheiros `file://` partilham o mesmo armazenamento: não abrir HTML local de origem desconhecida no mesmo browser.
 
 ## Para as Equipas (Fase 1 a 3 do roadmap)
 

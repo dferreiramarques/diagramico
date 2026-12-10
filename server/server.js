@@ -18,6 +18,8 @@
      TRUST_PROXY_HOPS     proxies in front of this server whose X-Forwarded-For entry can be trusted (default 1; 0 = use the socket address)
      RAILWAY_GIT_COMMIT_SHA / GIT_COMMIT   set by Railway (or by hand) to show which version is live in /api/health */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
+const { cspFor } = require('./csp');
+const { buildOffline } = require('../tools/build-offline');
 
 const ROOT = path.resolve(__dirname, '..');
 const int = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -147,7 +149,14 @@ function clientIp(req){
 
 /* ---------- responses ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon' };
-const HTML_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://roadmaps.monco.io; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://formspree.io https://roadmaps.monco.io; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
+/* HTML pages get a Content-Security-Policy built from their own inline blocks (server/csp.js): scripts by hash, no 'unsafe-inline'.
+   Cached per file and modification time, so an edited page gets new hashes on its next request. */
+const cspCache = new Map();
+function htmlCsp(file, urlPath, st){
+  const k = file + ':' + st.mtimeMs + ':' + st.size;
+  if (!cspCache.has(k)){ if (cspCache.size > 200) cspCache.clear(); cspCache.set(k, cspFor(urlPath, fs.readFileSync(file, 'utf8'))); }
+  return cspCache.get(k);
+}
 function secHeaders(req, h = {}){
   const o = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', ...h };
   if (String(req.headers['x-forwarded-proto'] || '').split(',')[0] === 'https') o['Strict-Transport-Security'] = 'max-age=31536000';
@@ -185,7 +194,7 @@ function serveStatic(req, res, urlPath){
     const etag = `W/"${st.size}-${Math.floor(st.mtimeMs)}"`;
     const h = { 'Content-Type': type, ETag: etag, 'Last-Modified': st.mtime.toUTCString(),
       'Cache-Control': ext === '.woff2' ? 'public, max-age=31536000, immutable' : (ext === '.gif' || ext === '.png') ? 'public, max-age=86400' : 'no-cache' };
-    if (isHtml) h['Content-Security-Policy'] = HTML_CSP;
+    if (isHtml) h['Content-Security-Policy'] = htmlCsp(f, '/' + path.relative(ROOT, f).split(path.sep).join('/'), st);
     if (req.headers['if-none-match'] === etag){ res.writeHead(304, secHeaders(req, h)); return res.end(); }
     fs.readFile(f, (e, buf) => {
       if (e) return notFound(req, res);
@@ -197,6 +206,33 @@ function serveStatic(req, res, urlPath){
     });
   });
 }
+/* ---------- offline edition: /download/diagramico-offline.html (+ .sha256.txt) ----------
+   Built from the deployed source by tools/build-offline.js, so it always matches the live editor and is byte-for-byte what
+   "npm run build:offline" produces at the same commit (anyone can rebuild it and compare the SHA-256). Built on first request and
+   rebuilt if the editor's source file changes. Served as a download (attachment), never rendered on this origin. */
+const OFFLINE_NAME = 'diagramico-offline.html', OFFLINE_SRC = [path.join(ROOT, 'app/index.html'), path.join(ROOT, 'assets/nimble/behaviors.js')];
+let offline = null;
+function offlineBuild(){
+  const key = OFFLINE_SRC.map(f => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } }).join(':');
+  if (!offline || offline.key !== key){
+    const b = buildOffline({ commit: CFG.commit || undefined });
+    offline = { key, html: Buffer.from(b.html, 'utf8'), sha256: b.sha256, gz: zlib.gzipSync(Buffer.from(b.html, 'utf8'), { level: 9 }) };
+  }
+  return offline;
+}
+function serveOffline(req, res, which){
+  let o; try { o = offlineBuild(); } catch (e) { console.error('offline build failed:', e.message); return notFound(req, res); }
+  const etag = `"${o.sha256.slice(0, 32)}${which}"`;
+  const h = which === 'hash'
+    ? { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache', ETag: etag }
+    : { 'Content-Type': 'text/html; charset=utf-8', 'Content-Disposition': `attachment; filename="${OFFLINE_NAME}"`, 'Cache-Control': 'no-cache', ETag: etag,
+        'Content-Security-Policy': "sandbox; default-src 'none'", 'X-Diagramico-SHA256': o.sha256 };
+  if (req.headers['if-none-match'] === etag){ res.writeHead(304, secHeaders(req, h)); return res.end(); }
+  let buf = which === 'hash' ? Buffer.from(`${o.sha256}  ${OFFLINE_NAME}\n`) : o.html;
+  if (which === 'file' && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))){ buf = o.gz; h['Content-Encoding'] = 'gzip'; h.Vary = 'Accept-Encoding'; }
+  h['Content-Length'] = buf.length; res.writeHead(200, secHeaders(req, h)); res.end(req.method === 'HEAD' ? undefined : buf);
+}
+
 function notFound(req, res){ res.writeHead(404, secHeaders(req, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })); res.end(req.method === 'HEAD' ? undefined : 'Not found'); }
 
 /* ---------- routes ---------- */
@@ -268,6 +304,8 @@ async function handle(req, res){
   if (p === '/app' && get){ res.writeHead(301, secHeaders(req, { Location: '/app/' + url.search })); return res.end(); }
   if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not found' });
   if (!get) { res.writeHead(405, secHeaders(req, { Allow: 'GET, HEAD' })); return res.end(); }
+  if (p === '/download/' + OFFLINE_NAME) return serveOffline(req, res, 'file');
+  if (p === '/download/' + OFFLINE_NAME + '.sha256.txt') return serveOffline(req, res, 'hash');
   return serveStatic(req, res, p);
 }
 
