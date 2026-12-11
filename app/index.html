@@ -2643,7 +2643,7 @@ function renderModal(){
     $('#oSc').onchange = e => { imgOpts.scale = +e.target.value; refresh(); };
     const stat = document.createElement('span'); stat.className = 'stat'; foot.appendChild(stat);
     const b = document.createElement('button'); b.className = 'btn primary'; b.textContent = T('savePng');
-    b.onclick = async () => { const blob = await renderPNG(imgOpts.sel, imgOpts.scale, imgOpts.transparent); if (blob) saveFile(slug(doc.name) + '.png', blob); };
+    b.onclick = async () => { const blob = await renderPNG(imgOpts.sel, imgOpts.scale, imgOpts.transparent); if (blob){ countExported(); saveFile(slug(doc.name) + '.png', blob); } };
     foot.appendChild(b); refresh(); return;
   }
   if (modalTab === 'svg'){
@@ -2658,7 +2658,7 @@ function renderModal(){
     $('#oTr').onchange = e => { imgOpts.transparent = e.target.checked; refresh(); };
     const stat = document.createElement('span'); stat.className = 'stat'; foot.appendChild(stat);
     const b = document.createElement('button'); b.className = 'btn primary'; b.textContent = T('saveSvg');
-    b.onclick = async () => { const blob = await renderSVG(imgOpts.sel, imgOpts.transparent); if (blob) saveFile(slug(doc.name) + '.svg', blob); };
+    b.onclick = async () => { const blob = await renderSVG(imgOpts.sel, imgOpts.transparent); if (blob){ countExported(); saveFile(slug(doc.name) + '.svg', blob); } };
     foot.appendChild(b); refresh(); return;
   }
   if (modalTab === 'link'){
@@ -2676,7 +2676,7 @@ function renderModal(){
     area.onfocus = () => area.select();
     if (!doc.nodes.length){ area.value = ''; warn.textContent = T('empty'); return; }
     (linkMode === 'short' ? shortUrl() : shareUrl()).then(url => {
-      area.value = url; stat.textContent = `${url.length.toLocaleString(LOC())} ${T('chars')}`; cp.disabled = false; cp.onclick = () => copyText(url);
+      area.value = url; stat.textContent = `${url.length.toLocaleString(LOC())} ${T('chars')}`; cp.disabled = false; cp.onclick = () => { countExported(); copyText(url); };
       if (url.length > 8000){ warn.textContent = T('linkBig'); warn.style.color = 'var(--danger)'; }
     }).catch(e => { area.value = ''; warn.textContent = T(linkMode === 'short' ? 'linkShortFail' : 'linkNoSupport'); });
     return;
@@ -2691,9 +2691,9 @@ function renderModal(){
     i.onchange = () => { expCm = i.checked; renderModal(); }; l.append(i, ' ' + T('cmInclude', nCm)); o.appendChild(l); body.appendChild(o); }
   const pre = document.createElement('pre'); pre.textContent = text; body.appendChild(pre);
   const stat = document.createElement('span'); stat.className = 'stat'; stat.textContent = `${text.length.toLocaleString(LOC())} ${T('chars')} · ~${tokEst(text).toLocaleString(LOC())} ${T('tokens')}`; foot.appendChild(stat);
-  const c = document.createElement('button'); c.className = 'btn'; c.textContent = T('copy'); c.onclick = () => { if (modalTab === 'ai') track('export_ai'); copyText(text); }; foot.appendChild(c);
+  const c = document.createElement('button'); c.className = 'btn'; c.textContent = T('copy'); c.onclick = () => { if (modalTab === 'ai') track('export_ai'); countExported(); copyText(text); }; foot.appendChild(c);
   const s = document.createElement('button'); s.className = 'btn primary'; s.textContent = T('saveFile');
-  s.onclick = () => { if (modalTab === 'ai') track('export_ai'); saveFile(slug(doc.name) + (modalTab === 'ai' ? '.flow.txt' : modalTab === 'mermaid' ? '.mermaid.md' : '.diagramico.json'), modalTab === 'mermaid' ? '```mermaid\n' + text + '\n```\n' : text); };
+  s.onclick = () => { if (modalTab === 'ai') track('export_ai'); countExported(); saveFile(slug(doc.name) + (modalTab === 'ai' ? '.flow.txt' : modalTab === 'mermaid' ? '.mermaid.md' : '.diagramico.json'), modalTab === 'mermaid' ? '```mermaid\n' + text + '\n```\n' : text); };
   foot.appendChild(s);
 }
 $('#mClose').onclick = closeModal;
@@ -2903,8 +2903,8 @@ function renderInsight(){
     const text = insightPrompt(insTab), pre = el('pre'); pre.textContent = empty ? T('empty') : text; body.appendChild(pre);
     if (empty) return;
     stat.textContent = `${text.length.toLocaleString(LOC())} ${T('chars')} · ~${tokEst(text).toLocaleString(LOC())} ${T('tokens')}`;
-    const s = el('button', 'btn'); s.textContent = T('saveFile'); s.onclick = () => { track('export_ai'); saveFile(slug(doc.name) + (insTab === 'summary' ? '.summary-prompt.txt' : '.walkthrough-prompt.txt'), text); };
-    const c = el('button', 'btn primary'); c.textContent = T('ins_copyPrompt'); c.onclick = () => { track('export_ai'); copyText(text); };
+    const s = el('button', 'btn'); s.textContent = T('saveFile'); s.onclick = () => { track('export_ai'); countExported(); saveFile(slug(doc.name) + (insTab === 'summary' ? '.summary-prompt.txt' : '.walkthrough-prompt.txt'), text); };
+    const c = el('button', 'btn primary'); c.textContent = T('ins_copyPrompt'); c.onclick = () => { track('export_ai'); countExported(); copyText(text); };
     foot.append(s, c); return;
   }
   const out = el('div', 'md'); body.appendChild(out);
@@ -3819,6 +3819,12 @@ function track(name, once){
     if (r === location.hostname) r = '';
     fetch('/api/event', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json'}, body: JSON.stringify({e:name, r})}).catch(() => {});
   });
+}
+/* Public export counter shown on the landing page (server/server.js, POST /api/exported): a request with no body, so nothing about the
+   diagram or the visitor is sent. Like track(): not from the embedded demo, the offline edition, static hosting, or when the browser asks not to be tracked. */
+function countExported(){
+  if (NO_TRACK || !/^https?:$/.test(location.protocol) || /\.github\.io$/.test(location.hostname)) return;
+  fetch('/api/exported', {method:'POST', keepalive:true}).catch(() => {});
 }
 async function shortUrl(){
   const r = await fetch('/api/short', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({d: await sharePayload()})});

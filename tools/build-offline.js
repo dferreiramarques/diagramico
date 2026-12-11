@@ -69,6 +69,8 @@ swap('health', /const health = \(\) => healthP[^\n]*\n[^\n]*fetch\('\/api\/healt
   `/* ${TAG} removed: GET /api/health (asked the web server which optional features are on). There is no server. */\nconst health = () => Promise.resolve(null);\n`);
 swap('track', /function track\(name, once\)\{[\s\S]*?\n\}\n/,
   `/* ${TAG} removed: anonymous usage counts (POST /api/event). Nothing is ever sent. */\nfunction track(){}\n`);
+swap('countExported', /function countExported\(\)\{[\s\S]*?\n\}\n/,
+  `/* ${TAG} removed: public export counter (POST /api/exported). Nothing is ever sent. */\nfunction countExported(){}\n`);
 swap('shortUrl', /async function shortUrl\(\)\{[\s\S]*?\n\}\n/,
   `/* ${TAG} removed: short links (POST /api/short stored a diagram on the server). Never offered offline. */\nasync function shortUrl(){ throw new Error('offline'); }\n`);
 swap('short open', /if \(m\[1\] === 's'\)\{[\s\S]*?\n    \}\n/,

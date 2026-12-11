@@ -165,6 +165,53 @@ test('usage counts: events, daily visitors, referrers, and what is refused', asy
   } finally { await s3.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('counters: editor opened from the landing page, read-only API, kept across restarts', async () => {
+  const dir = tmp(), s = await start({ DATA_DIR: dir });
+  const open = (base, headers = {}, q = '') => fetch(base + '/app/' + q, { headers: { 'User-Agent': 'Mozilla/5.0 Test', 'Sec-Fetch-Dest': 'document', Referer: base + '/', ...headers } });
+  const n = async base => (await (await fetch(base + '/api/counters')).json()).opens;
+  try {
+    assert.equal(await n(s.base), 0);
+    assert.equal((await open(s.base)).status, 200);                                         // counted
+    await open(s.base, { Referer: s.base + '/index.html' });                                 // counted
+    await open(s.base, {}, '?embed=1&lang=pt');                                              // the demo iframe: not counted
+    await open(s.base, { 'Sec-Fetch-Dest': 'iframe' });                                      // not counted
+    await open(s.base, { Referer: s.base + '/guides/en/' });                                 // another page: not counted
+    await open(s.base, { Referer: 'https://elsewhere.example/' });                           // another site: not counted
+    await open(s.base, { 'User-Agent': 'Googlebot/2.1' });                                   // bot: not counted
+    await fetch(s.base + '/app/', { method: 'HEAD', headers: { 'User-Agent': 'Mozilla/5.0 Test', Referer: s.base + '/' } }); // HEAD: not counted
+    assert.equal(await n(s.base), 2);
+    for (let i = 0; i < 15; i++) await open(s.base);                                         // at most 10 per IP per hour
+    const r = await fetch(s.base + '/api/counters'); assert.deepEqual(await r.json(), { opens: 10, exports: 0 });
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.equal((await fetch(s.base + '/api/counters', { method: 'POST' })).status, 404);  // read-only: nothing to write to
+    await new Promise(r => setTimeout(r, 1600));
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'counters.json'), 'utf8')), { opens: 10, exports: 0 }); // only the numbers reach the disk
+  } finally { await s.stop(); }
+  const s2 = await start({ DATA_DIR: dir });
+  try { assert.equal(await n(s2.base), 10); } finally { await s2.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('counters: exports, sent with no body from this site only, at most 20 per IP per hour, kept across restarts', async () => {
+  const dir = tmp(), s = await start({ DATA_DIR: dir });
+  const exp = (base, headers = {}, body) => fetch(base + '/api/exported', { method: 'POST', body, headers: { 'User-Agent': 'Mozilla/5.0 Test', Origin: base, 'Sec-Fetch-Site': 'same-origin', ...headers } });
+  const n = async base => (await (await fetch(base + '/api/counters')).json()).exports;
+  try {
+    assert.equal((await exp(s.base)).status, 204); assert.equal(await n(s.base), 1);              // counted
+    assert.equal((await exp(s.base, { Origin: 'https://elsewhere.example' })).status, 403);       // another site
+    assert.equal((await exp(s.base, { Origin: '' })).status, 403);                                // no Origin
+    assert.equal((await exp(s.base, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    assert.equal((await exp(s.base, { 'Content-Type': 'application/json' }, '{"n":1000}')).status, 413); // a body is never accepted
+    assert.equal((await exp(s.base, { 'User-Agent': 'Googlebot/2.1' })).status, 204);            // bot: answered, not counted
+    assert.equal((await fetch(s.base + '/api/exported')).status, 405);
+    assert.equal(await n(s.base), 1);
+    for (let i = 0; i < 25; i++) assert.equal((await exp(s.base)).status, 204);                 // answered, but at most 20 counted
+    assert.equal(await n(s.base), 20);
+    await new Promise(r => setTimeout(r, 1600));
+  } finally { await s.stop(); }
+  const s2 = await start({ DATA_DIR: dir });
+  try { assert.equal(await n(s2.base), 20); } finally { await s2.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('usage counts: rate limit per IP', async () => {
   const dir = tmp(), s = await start({ STATS: 'on', DATA_DIR: dir, STATS_RATE: '3' });
   try {

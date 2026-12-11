@@ -133,6 +133,46 @@ function statsReport(nDays){
 }
 const sameSecret = (a, b) => crypto.timingSafeEqual(Buffer.from(hash(a), 'hex'), Buffer.from(hash(b), 'hex'));
 
+/* ---------- public counters shown on the landing page ----------
+   Two numbers, kept in DATA_DIR/counters.json; nothing about the visitor is kept. GET /api/counters reads them.
+   - opens: counted by the server itself when it serves /app/ as a top-level page whose Referer is this site's landing page. Not
+     counted: the demo iframes (?embed=1, Sec-Fetch-Dest: iframe), other pages, bots, and more than 10 opens per IP per hour.
+   - exports: the editor sends POST /api/exported, with no body, when a diagram is exported (image, AI text, Mermaid, JSON, share
+     link, AI prompts). Accepted only without a body, from this site (Origin, Sec-Fetch-Site), from a browser (not a bot), and at
+     most 20 per IP per hour. Anyone can still send it by hand, so the number can be pushed up, but only by 20 an hour per address. */
+const counters = { opens: 0, exports: 0, timer: null };
+const countersFile = () => path.join(CFG.dataDir, 'counters.json');
+function loadCounters(){
+  try { const o = JSON.parse(fs.readFileSync(countersFile(), 'utf8')); for (const k of ['opens', 'exports']) if (Number.isSafeInteger(o[k]) && o[k] > 0) counters[k] = o[k]; }
+  catch (e) { if (e.code !== 'ENOENT') console.error('could not read', countersFile(), e.message); }
+}
+function saveCounters(){
+  try { fs.mkdirSync(CFG.dataDir, { recursive: true }); const tmp = countersFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ opens: counters.opens, exports: counters.exports })); fs.renameSync(tmp, countersFile()); }
+  catch (e) { console.error('could not save', e.message); }
+}
+function bump(k){
+  counters[k]++;
+  if (!counters.timer){ counters.timer = setTimeout(() => { counters.timer = null; saveCounters(); }, 1000); counters.timer.unref && counters.timer.unref(); }
+}
+const isBrowser = req => { const ua = String(req.headers['user-agent'] || ''); return !!ua && !BOT_RE.test(ua); };
+function countOpen(req, url){
+  if (url.searchParams.has('embed')) return;
+  const dest = req.headers['sec-fetch-dest']; if (dest && dest !== 'document') return;
+  if (!isBrowser(req)) return;
+  let ref; try { ref = new URL(String(req.headers.referer || '')); } catch (e) { return; }
+  if (ref.host !== String(req.headers.host || '') || (ref.pathname !== '/' && ref.pathname !== '/index.html')) return;
+  if (limited('o:' + clientIp(req), 10, 3600000)) return;
+  bump('opens');
+}
+/* POST /api/exported: answers 204 whenever the request is well formed (counted or not), so the editor never shows an error. */
+function countExport(req){
+  let origin; try { origin = new URL(String(req.headers.origin || '')); } catch (e) { return 'origin'; }
+  if (origin.host !== String(req.headers.host || '')) return 'origin';
+  const site = req.headers['sec-fetch-site']; if (site && site !== 'same-origin') return 'origin';
+  if (isBrowser(req) && !limited('x:' + clientIp(req), 20, 3600000)) bump('exports');
+  return '';
+}
+
 /* ---------- rate limits ---------- */
 const buckets = new Map();
 function limited(key, max, windowMs){
@@ -302,6 +342,14 @@ async function handle(req, res){
   }
 
   if (p === '/app' && get){ res.writeHead(301, secHeaders(req, { Location: '/app/' + url.search })); return res.end(); }
+  if (p === '/app/' && req.method === 'GET') countOpen(req, url);
+  if (p === '/api/counters' && get) return json(req, res, 200, { opens: counters.opens, exports: counters.exports });
+  if (p === '/api/exported'){
+    if (req.method !== 'POST') return json(req, res, 405, { error: 'method' }, { Allow: 'POST' });
+    if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0){ res.on('finish', () => req.destroy()); return json(req, res, 413, { error: 'size' }, { Connection: 'close' }); }
+    const err = countExport(req); if (err) return json(req, res, 403, { error: err });
+    res.writeHead(204, secHeaders(req, { 'Cache-Control': 'no-store' })); return res.end();
+  }
   if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not found' });
   if (!get) { res.writeHead(405, secHeaders(req, { Allow: 'GET, HEAD' })); return res.end(); }
   if (p === '/download/' + OFFLINE_NAME) return serveOffline(req, res, 'file');
@@ -316,10 +364,10 @@ function createServer(){
 }
 
 if (require.main === module){
-  loadStore(); expire(); loadStats(); pruneStats();
+  loadStore(); expire(); loadStats(); pruneStats(); loadCounters();
   const srv = createServer();
   srv.listen(CFG.port, () => console.log(`diagramico${CFG.commit ? ' ' + CFG.commit : ''} listening on ${srv.address().port}; short links ${CFG.shortOn ? 'on (' + store.items.size + ' stored, data in ' + CFG.dataDir + ')' : 'off'}; usage counts ${CFG.statsOn ? 'on' + (CFG.statsKey ? '' : ' (set STATS_KEY to read them at /api/stats)') : 'off'}`));
   setInterval(() => { sweepBuckets(); expire(); pruneStats(); }, 3600000).unref();
-  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveStore(); saveStats(); process.exit(0); });
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveStore(); saveStats(); if (counters.timer) saveCounters(); process.exit(0); });
 }
-module.exports = { createServer, loadStore, saveStore, store, loadStats, saveStats, stats, CFG };
+module.exports = { createServer, loadStore, saveStore, store, loadStats, saveStats, stats, loadCounters, counters, CFG };
