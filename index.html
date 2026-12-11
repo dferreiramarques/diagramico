@@ -165,6 +165,7 @@ details{border-bottom:1px solid var(--line);padding:14px 0}details summary{curso
       <a class="btn btn--primary btn--lg" href="app/" data-i18n="open"></a>
       <a class="btn btn--outline btn--lg" href="#ai" data-i18n="see_ai"></a>
     </div>
+    <p class="lp-note" id="opens" hidden></p>
   </section>
 
   <div class="lp-demo">
@@ -566,7 +567,8 @@ pt:{
   q_h:'Perguntas frequentes',
   q1:'Quanto custa?', a1:'A app é gratuita e não pede registo. Os planos para equipas ainda estão em preparação.',
   q2:'Onde ficam os meus diagramas?', a2:'No teu browser (localStorage). Os diagramas não são enviados para um servidor, a não ser que geres uma ligação curta: nesse caso o servidor guarda uma cópia desse diagrama durante 90 dias desde a última abertura. Usa Diagramas → Guardar cópia de segurança para mudar de computador ou proteger o trabalho.',
-  q7:'O site segue-me?', a7:'Não. Sem cookies, sem identificadores e sem análises de terceiros, e os teus diagramas nunca saem do browser, a não ser que os exportes ou partilhes. Por defeito, o site não conta nada. Se a contagem anónima estiver ligada, limita-se a totais diários (visitas à página e aos guias, aberturas do editor, exportações e o site de onde vieste), nunca inclui o conteúdo dos diagramas nem guarda o endereço IP, e respeita sempre o Do Not Track e o Global Privacy Control. A edição offline não envia nada.',
+  opens:'Editor aberto {n} vezes a partir desta página', opens1:'Editor aberto 1 vez a partir desta página',
+  q7:'O site segue-me?', a7:'Não. Sem cookies, sem identificadores e sem análises de terceiros, e os teus diagramas nunca saem do browser, a não ser que os exportes ou partilhes. O site guarda um único número: quantas vezes o editor foi aberto a partir dos botões desta página, sem nada sobre quem o abriu. Se a contagem anónima estiver ligada, limita-se a totais diários (visitas à página e aos guias, aberturas do editor, exportações e o site de onde vieste), nunca inclui o conteúdo dos diagramas nem guarda o endereço IP, e respeita sempre o Do Not Track e o Global Privacy Control. A edição offline não envia nada.',
   q3:'Funciona em telemóvel?', a3:'Não: foi pensado para computador e tablet, e num telemóvel o quadro fica demasiado pequeno para desenhar.',
   q4:'Posso importar diagramas que já tenho?', a4:'Sim: draw.io (.drawio), Visio (.vsdx, incluindo exportações do Lucidchart), texto IA e Mermaid. Um relatório mostra o que mudou.',
   f4_t:'Inspirado em BPMN', f4_p:'Símbolos que a tua equipa já reconhece (eventos, swimlanes e gateways XOR, AND, OR), sem seres obrigado a seguir a convenção à risca. O que conta é o fluxo ficar claro.',
@@ -607,7 +609,8 @@ en:{
   q_h:'Frequently asked questions',
   q1:'How much does it cost?', a1:'The app is free and needs no sign-up. Team plans are still being prepared.',
   q2:'Where are my diagrams stored?', a2:'In your browser (localStorage). Diagrams are not sent to a server, unless you create a short link: then the server keeps a copy of that diagram for 90 days since it was last opened. Use Diagrams → Save backup to switch computers or protect your work.',
-  q7:'Does the site track me?', a7:'No. No cookies, no identifiers and no third-party analytics, and your diagrams never leave your browser unless you export or share them. By default the site counts nothing. If anonymous counting is switched on, it is limited to daily totals (page and guide visits, editor opens, exports and the site you came from), never includes diagram content or stores your IP address, and always respects Do Not Track and Global Privacy Control. The offline edition sends nothing at all.',
+  opens:'Editor opened {n} times from this page', opens1:'Editor opened once from this page',
+  q7:'Does the site track me?', a7:'No. No cookies, no identifiers and no third-party analytics, and your diagrams never leave your browser unless you export or share them. The site keeps a single number: how many times the editor was opened from this page\'s buttons, with nothing about who opened it. If anonymous counting is switched on, it is limited to daily totals (page and guide visits, editor opens, exports and the site you came from), never includes diagram content or stores your IP address, and always respects Do Not Track and Global Privacy Control. The offline edition sends nothing at all.',
   q3:'Does it work on a phone?', a3:'No: it is designed for computers and tablets, and on a phone the board is too small to draw on.',
   q4:'Can I import diagrams I already have?', a4:'Yes: draw.io (.drawio), Visio (.vsdx, including Lucidchart exports), AI text and Mermaid. A report shows what changed.',
   f4_t:'BPMN-inspired', f4_p:'Symbols your team already recognises (events, swimlanes and XOR, AND, OR gateways), without having to follow the convention to the letter. What matters is a clear flow.',
@@ -616,7 +619,7 @@ en:{
 };
 
 const KEY = 'diagramico.lang', qs = new URLSearchParams(location.search);
-let lang = qs.get('lang');
+let lang = qs.get('lang'), opens = null;
 if (lang !== 'pt' && lang !== 'en') { try { lang = localStorage.getItem(KEY); } catch (e) { lang = null; } }
 if (lang !== 'pt' && lang !== 'en') lang = (navigator.language || '').toLowerCase().startsWith('pt') ? 'pt' : 'en';
 const $ = s => document.querySelector(s), t = k => I18N[lang][k];
@@ -627,6 +630,7 @@ function apply(){
   document.querySelectorAll('[data-i18n-html]').forEach(e => e.innerHTML = t(e.dataset.i18nHtml));
   document.querySelectorAll('[data-i18n-ph]').forEach(e => e.placeholder = t(e.dataset.i18nPh));
   document.querySelectorAll('.js-guides').forEach(a => a.href = 'guides/' + lang + '/');
+  if (opens != null){ const o = $('#opens'); o.textContent = t(opens === 1 ? 'opens1' : 'opens').replace('{n}', opens.toLocaleString(lang === 'pt' ? 'pt-PT' : 'en')); o.hidden = false; }
   $('#lang').textContent = lang === 'pt' ? 'EN' : 'PT';
   $('#lang').setAttribute('aria-label', lang === 'pt' ? 'Switch to English' : 'Mudar para português');
   $('#aiSample').textContent = AI[lang];
@@ -669,6 +673,10 @@ if (WAITLIST_URL){
 else $('#teams').hidden = true; // nothing to show until a waitlist endpoint is configured
 apply();
 track('view');
+/* Public counter: times the editor was opened from this page's buttons, counted by the server (GET /api/opens only reads it).
+   Hidden on static hosting, where there is no server. */
+if (/^https?:$/.test(location.protocol) && !/\.github\.io$/.test(location.hostname))
+  fetch('/api/opens').then(r => r.ok ? r.json() : null).then(j => { if (j && Number.isSafeInteger(j.opens) && j.opens > 0){ opens = j.opens; apply(); } }).catch(() => {});
 })();
 </script>
 <script>

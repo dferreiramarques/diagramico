@@ -133,6 +133,31 @@ function statsReport(nDays){
 }
 const sameSecret = (a, b) => crypto.timingSafeEqual(Buffer.from(hash(a), 'hex'), Buffer.from(hash(b), 'hex'));
 
+/* ---------- public counter: editor opened from the landing page's buttons ----------
+   One number, kept in DATA_DIR/opens.json. It is counted by the server when it serves /app/ as a top-level page whose Referer is
+   this site's landing page, so there is no endpoint that takes input: GET /api/opens only reads the number. Not counted: the demo
+   iframes (?embed=1, Sec-Fetch-Dest: iframe), other pages, bots, and more than 10 opens per IP per hour. Nothing about the visitor is kept. */
+const opens = { n: 0, timer: null };
+const opensFile = () => path.join(CFG.dataDir, 'opens.json');
+function loadOpens(){
+  try { const n = JSON.parse(fs.readFileSync(opensFile(), 'utf8')).n; if (Number.isSafeInteger(n) && n > 0) opens.n = n; }
+  catch (e) { if (e.code !== 'ENOENT') console.error('could not read', opensFile(), e.message); }
+}
+function saveOpens(){
+  try { fs.mkdirSync(CFG.dataDir, { recursive: true }); const tmp = opensFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ n: opens.n })); fs.renameSync(tmp, opensFile()); }
+  catch (e) { console.error('could not save', e.message); }
+}
+function countOpen(req, url){
+  if (url.searchParams.has('embed')) return;
+  const dest = req.headers['sec-fetch-dest']; if (dest && dest !== 'document') return;
+  const ua = String(req.headers['user-agent'] || ''); if (!ua || BOT_RE.test(ua)) return;
+  let ref; try { ref = new URL(String(req.headers.referer || '')); } catch (e) { return; }
+  if (ref.host !== String(req.headers.host || '') || (ref.pathname !== '/' && ref.pathname !== '/index.html')) return;
+  if (limited('o:' + clientIp(req), 10, 3600000)) return;
+  opens.n++;
+  if (!opens.timer){ opens.timer = setTimeout(() => { opens.timer = null; saveOpens(); }, 1000); opens.timer.unref && opens.timer.unref(); }
+}
+
 /* ---------- rate limits ---------- */
 const buckets = new Map();
 function limited(key, max, windowMs){
@@ -302,6 +327,8 @@ async function handle(req, res){
   }
 
   if (p === '/app' && get){ res.writeHead(301, secHeaders(req, { Location: '/app/' + url.search })); return res.end(); }
+  if (p === '/app/' && req.method === 'GET') countOpen(req, url);
+  if (p === '/api/opens' && get) return json(req, res, 200, { opens: opens.n });
   if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not found' });
   if (!get) { res.writeHead(405, secHeaders(req, { Allow: 'GET, HEAD' })); return res.end(); }
   if (p === '/download/' + OFFLINE_NAME) return serveOffline(req, res, 'file');
@@ -316,10 +343,10 @@ function createServer(){
 }
 
 if (require.main === module){
-  loadStore(); expire(); loadStats(); pruneStats();
+  loadStore(); expire(); loadStats(); pruneStats(); loadOpens();
   const srv = createServer();
   srv.listen(CFG.port, () => console.log(`diagramico${CFG.commit ? ' ' + CFG.commit : ''} listening on ${srv.address().port}; short links ${CFG.shortOn ? 'on (' + store.items.size + ' stored, data in ' + CFG.dataDir + ')' : 'off'}; usage counts ${CFG.statsOn ? 'on' + (CFG.statsKey ? '' : ' (set STATS_KEY to read them at /api/stats)') : 'off'}`));
   setInterval(() => { sweepBuckets(); expire(); pruneStats(); }, 3600000).unref();
-  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveStore(); saveStats(); process.exit(0); });
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveStore(); saveStats(); if (opens.timer) saveOpens(); process.exit(0); });
 }
-module.exports = { createServer, loadStore, saveStore, store, loadStats, saveStats, stats, CFG };
+module.exports = { createServer, loadStore, saveStore, store, loadStats, saveStats, stats, loadOpens, opens, CFG };
