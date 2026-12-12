@@ -16,6 +16,11 @@
      STATS_KEY            secret (16+ characters) that opens GET /api/stats with "Authorization: Bearer <key>"; without it the totals cannot be read over HTTP
      STATS_KEEP_DAYS      days of totals kept (default 400);  STATS_RATE  events one IP may send per minute (default 60)
      TRUST_PROXY_HOPS     proxies in front of this server whose X-Forwarded-For entry can be trusted (default 1; 0 = use the socket address)
+     OPENROUTER_API_KEY   turns on "Desenhar com IA": POST /api/ai/diagram sends the user's notes to OpenRouter and returns Diagramico AI text
+                          (the editor then imports it like a pasted text). Without it the endpoint answers 404 and the editor hides the option
+     AI_MODELS            comma-separated OpenRouter models, tried in order by OpenRouter itself (max 3; default: free models, see AI_DEFAULT_MODELS)
+     AI_RATE              drawings one IP may ask for per hour (default 10);  AI_MAX_CHARS  longest notes accepted (default 4000)
+     OPENROUTER_BASE      API base URL (default https://openrouter.ai/api/v1; the tests point it at a fake server)
      RAILWAY_GIT_COMMIT_SHA / GIT_COMMIT   set by Railway (or by hand) to show which version is live in /api/health */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
 const { cspFor } = require('./csp');
@@ -39,6 +44,11 @@ const CFG = {
   statsKey: String(process.env.STATS_KEY || '').trim().length >= 16 ? String(process.env.STATS_KEY).trim() : '',
   statsKeep: int(process.env.STATS_KEEP_DAYS, 1, 3650, 400),
   rateEvent: int(process.env.STATS_RATE, 1, 100000, 60),
+  aiKey: String(process.env.OPENROUTER_API_KEY || '').trim(),
+  aiModels: String(process.env.AI_MODELS || '').split(',').map(m => m.trim()).filter(Boolean).slice(0, 3),
+  aiRate: int(process.env.AI_RATE, 1, 100000, 10),
+  aiMaxChars: int(process.env.AI_MAX_CHARS, 200, 20000, 4000),
+  aiBase: String(process.env.OPENROUTER_BASE || 'https://openrouter.ai/api/v1').replace(/\/+$/, ''),
   commit: String(process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GIT_COMMIT || '').trim().slice(0, 7),
 };
 const ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz'; // 31 symbols: no 0 1 i l o, so ids survive being read aloud or retyped
@@ -275,12 +285,93 @@ function serveOffline(req, res, which){
 
 function notFound(req, res){ res.writeHead(404, secHeaders(req, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })); res.end(req.method === 'HEAD' ? undefined : 'Not found'); }
 
+/* ---------- "Desenhar com IA": notes in natural language -> Diagramico AI text, written by a model on OpenRouter ----------
+   The server only relays: it keeps no notes and no answers. The editor imports the returned text with the same parser as
+   "Importar texto", so a bad answer can never break a diagram: at worst the import says the format was not recognised. */
+// Free models share a congested pool and the lineup rotates: OpenRouter tries them in order. Change with AI_MODELS (e.g. an anthropic/claude-… id).
+const AI_DEFAULT_MODELS = ['z-ai/glm-5.2:free', 'minimax/minimax-m3:free', 'google/gemma-4-31b-it:free'];
+const AI_SYSTEM = `You turn a user's notes about a process, user flow or piece of logic into a Diagramico diagram, written in "Diagramico AI text". Answer with that text only: no explanations, no markdown fences.
+
+Format:
+DIAGRAM: <short title>
+
+LANES:            (optional; one per actor or system, only when the notes name two or more)
+<CODE> = <name> (person|system|team|lane)
+
+NODES:
+<ID> <type>: <text>
+
+FLOW:
+<ID> > <ID> > <ID>
+<ID> > <ID> [<label>]
+
+NOTES:            (optional)
+<ID>: <remark that is not a step>
+
+Rules:
+- Node types: start, end, wait, handoff, step, user_action, decision, screen, document, data. BPMN gateways: decision_exclusive (one path), decision_parallel (all paths), decision_inclusive (one or more), decision_complex.
+- IDs: lane code + a number in left-to-right order (CL1, CL2, LO1...). Without lanes use N1, N2, N3... Lane codes are 2 capital letters.
+- Every node is declared in NODES before it is used in FLOW. Every decision has 2 or more outgoing arrows, each with a [label] (e.g. [sim] / [não]).
+- Flow operators: ">" directed, "<>" both ways, "-" link without direction, "~>" dashed (indirect, data access). Chain linear sequences on one line: A > B > C.
+- Start with one start node and finish every path in an end node, unless the notes clearly describe something else (a state diagram, a screen map).
+- Short texts (2 to 6 words), verb first for steps. " | " is a line break inside a text. **bold** and *italic* are allowed.
+- Use only what the notes say or clearly imply; do not invent extra features. Write every text in the language of the notes.
+
+Example:
+DIAGRAM: Compra na loja online
+
+LANES:
+CL = Cliente (person)
+LO = Loja online (system)
+
+NODES:
+CL1 start: Abre a app
+CL2 user_action: Pesquisa produto
+LO1 step: Mostra resultados
+LO2 decision: Há stock?
+CL3 user_action: Paga
+LO3 step: Avisa quando houver
+CL4 end: Encomenda feita
+LO4 end: Pedido em espera
+
+FLOW:
+CL1 > CL2 > LO1 > LO2
+LO2 > CL3 [sim]
+LO2 > LO3 [não]
+CL3 > CL4
+LO3 > LO4
+
+NOTES:
+LO2: O stock é verificado em tempo real.`;
+
+/* Keeps only the diagram text from a model answer: drops <think> blocks, markdown fences and chatter before the first section. */
+function aiDiagramText(answer){
+  let t = String(answer || '').replace(/<think>[\s\S]*?<\/think>/gi, '');
+  const fence = /```[a-z]*\s*\n([\s\S]*?)```/i.exec(t); if (fence) t = fence[1];
+  const start = t.search(/^\s*(DIAGRAM|LANES|NODES)\s*:/im);
+  return (start >= 0 ? t.slice(start) : t).trim();
+}
+async function aiDraw(notes){
+  const r = await fetch(CFG.aiBase + '/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CFG.aiKey, 'HTTP-Referer': 'https://diagramico.monco.io', 'X-Title': 'Diagramico' },
+    body: JSON.stringify({ models: CFG.aiModels.length ? CFG.aiModels : AI_DEFAULT_MODELS, max_tokens: 6000, temperature: 0.2,
+      messages: [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: notes }] }),
+    signal: AbortSignal.timeout(90000),
+  });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) return { status: r.status === 429 ? 429 : 502, error: r.status === 429 ? 'busy' : 'upstream', detail: body && body.error && body.error.message };
+  const text = aiDiagramText(body && body.choices && body.choices[0] && body.choices[0].message && body.choices[0].message.content);
+  if (!/^\s*(DIAGRAM|NODES)\s*:/im.test(text)) return { status: 502, error: 'format' };
+  return { status: 200, text, model: body.model || null };
+}
+
 /* ---------- routes ---------- */
 async function handle(req, res){
   const url = new URL(req.url, 'http://x'), p = url.pathname;
   const get = req.method === 'GET' || req.method === 'HEAD';
 
-  if (p === '/api/health' && get) return json(req, res, 200, { ok: true, commit: CFG.commit || null, shortLinks: CFG.shortOn, ttlDays: CFG.ttlDays, idLen: CFG.idLen, stats: CFG.statsOn });
+  if (p === '/api/health' && get) return json(req, res, 200, { ok: true, commit: CFG.commit || null, shortLinks: CFG.shortOn, ttlDays: CFG.ttlDays, idLen: CFG.idLen, stats: CFG.statsOn, ai: !!CFG.aiKey });
 
   if (p === '/api/event'){
     if (!CFG.statsOn) return json(req, res, 404, { error: 'disabled' });
@@ -306,6 +397,22 @@ async function handle(req, res){
     const m = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''));
     if (!m || !sameSecret(m[1].trim(), CFG.statsKey)) return json(req, res, 401, { error: 'key' }, { 'WWW-Authenticate': 'Bearer' });
     return json(req, res, 200, statsReport(int(url.searchParams.get('days'), 1, 3650, 30)));
+  }
+
+  if (p === '/api/ai/diagram'){
+    if (!CFG.aiKey) return json(req, res, 404, { error: 'disabled' });
+    if (req.method !== 'POST') return json(req, res, 405, { error: 'method' }, { Allow: 'POST' });
+    if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return json(req, res, 415, { error: 'type' });
+    let body; try { body = JSON.parse((await readBody(req, CFG.aiMaxChars * 4 + 200)).toString('utf8')); }
+    catch (e) { if (e.status === 413){ res.on('finish', () => req.destroy()); return json(req, res, 413, { error: 'size' }, { Connection: 'close' }); } return json(req, res, 400, { error: 'json' }); }
+    const notes = body && typeof body.notes === 'string' ? body.notes.trim() : '';
+    if (!notes) return json(req, res, 400, { error: 'empty' });
+    if (notes.length > CFG.aiMaxChars) return json(req, res, 413, { error: 'size' });
+    // counted only once the notes are valid: the limit is on calls to the model (each one spends the OpenRouter quota)
+    if (limited('a:' + clientIp(req), CFG.aiRate, 3600000)) return json(req, res, 429, { error: 'rate' }, { 'Retry-After': '3600' });
+    let r; try { r = await aiDraw(notes); } catch (e) { console.error('ai:', e.message); r = { status: 504, error: 'timeout' }; }
+    if (r.detail) console.error('ai upstream:', r.detail);
+    return r.status === 200 ? json(req, res, 200, { text: r.text, model: r.model }) : json(req, res, r.status, { error: r.error });
   }
 
   if (p === '/api/short'){
@@ -366,8 +473,8 @@ function createServer(){
 if (require.main === module){
   loadStore(); expire(); loadStats(); pruneStats(); loadCounters();
   const srv = createServer();
-  srv.listen(CFG.port, () => console.log(`diagramico${CFG.commit ? ' ' + CFG.commit : ''} listening on ${srv.address().port}; short links ${CFG.shortOn ? 'on (' + store.items.size + ' stored, data in ' + CFG.dataDir + ')' : 'off'}; usage counts ${CFG.statsOn ? 'on' + (CFG.statsKey ? '' : ' (set STATS_KEY to read them at /api/stats)') : 'off'}`));
+  srv.listen(CFG.port, () => console.log(`diagramico${CFG.commit ? ' ' + CFG.commit : ''} listening on ${srv.address().port}; short links ${CFG.shortOn ? 'on (' + store.items.size + ' stored, data in ' + CFG.dataDir + ')' : 'off'}; AI drawing ${CFG.aiKey ? 'on' : 'off'}; usage counts ${CFG.statsOn ? 'on' + (CFG.statsKey ? '' : ' (set STATS_KEY to read them at /api/stats)') : 'off'}`));
   setInterval(() => { sweepBuckets(); expire(); pruneStats(); }, 3600000).unref();
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveStore(); saveStats(); if (counters.timer) saveCounters(); process.exit(0); });
 }
-module.exports = { createServer, loadStore, saveStore, store, loadStats, saveStats, stats, loadCounters, counters, CFG };
+module.exports = { aiDiagramText, createServer, loadStore, saveStore, store, loadStats, saveStats, stats, loadCounters, counters, CFG };

@@ -309,3 +309,68 @@ test('offline edition: served as a download, with a SHA-256 that matches a local
     assert.equal((await fetch(s.base + '/download/diagramico-offline.html', { method: 'POST' })).status, 405);
   } finally { await s.stop(); }
 });
+
+/* "Desenhar com IA": a fake OpenRouter stands in for the real one (OPENROUTER_BASE), so the test needs no key and no network. */
+const http = require('node:http');
+function fakeOpenRouter(reply){
+  return new Promise(resolve => {
+    const seen = [];
+    const srv = http.createServer((req, res) => {
+      let b = ''; req.on('data', c => { b += c; }); req.on('end', () => {
+        seen.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(b) });
+        const [status, obj] = typeof reply === 'function' ? reply(seen.length) : reply;
+        res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj));
+      });
+    });
+    srv.listen(0, '127.0.0.1', () => resolve({ base: 'http://127.0.0.1:' + srv.address().port, seen, close: () => new Promise(r => srv.close(r)) }));
+  });
+}
+const aiPost = (base, body) => fetch(base + '/api/ai/diagram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+test('AI drawing is off without a key: health says so and the endpoint is 404', async () => {
+  const s = await start({ OPENROUTER_API_KEY: '' });
+  try {
+    assert.equal((await (await fetch(s.base + '/api/health')).json()).ai, false);
+    assert.equal((await aiPost(s.base, { notes: 'x' })).status, 404);
+  } finally { await s.stop(); }
+});
+
+test('AI drawing relays the notes and returns only the diagram text', async () => {
+  const answer = '<think>planning</think>Here is your diagram:\n```\nDIAGRAM: Login\n\nNODES:\nN1 start: Abre\nN2 end: Entra\n\nFLOW:\nN1 > N2\n```\nHope it helps!';
+  const fake = await fakeOpenRouter([200, { model: 'z-ai/glm-5.2:free', choices: [{ message: { content: answer } }] }]);
+  const s = await start({ OPENROUTER_API_KEY: 'test-key', OPENROUTER_BASE: fake.base, AI_RATE: '2' });
+  try {
+    assert.equal((await (await fetch(s.base + '/api/health')).json()).ai, true);
+    let r = await aiPost(s.base, { notes: 'O utilizador abre a app e entra.' });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.text, 'DIAGRAM: Login\n\nNODES:\nN1 start: Abre\nN2 end: Entra\n\nFLOW:\nN1 > N2');
+    assert.equal(j.model, 'z-ai/glm-5.2:free');
+    const call = fake.seen[0];
+    assert.equal(call.url, '/chat/completions');
+    assert.equal(call.auth, 'Bearer test-key');
+    assert.ok(call.body.models.length >= 1 && call.body.models.length <= 3);
+    assert.equal(call.body.messages[1].content, 'O utilizador abre a app e entra.');
+    assert.match(call.body.messages[0].content, /Diagramico AI text/);
+    // bad requests never reach the model
+    assert.equal((await aiPost(s.base, { notes: '   ' })).status, 400);
+    assert.equal((await aiPost(s.base, { notes: 'x'.repeat(5000) })).status, 413);
+    assert.equal(fake.seen.length, 1);
+    // the per-IP hourly limit (AI_RATE=2) counts only the calls that reach the model
+    assert.equal((await aiPost(s.base, { notes: 'mais uma' })).status, 200);
+    assert.equal((await aiPost(s.base, { notes: 'e outra' })).status, 429);
+    assert.equal(fake.seen.length, 2);
+  } finally { await s.stop(); await fake.close(); }
+});
+
+test('AI drawing maps upstream failures to clear errors', async () => {
+  const fake = await fakeOpenRouter(n => n === 1 ? [429, { error: { message: 'rate-limited upstream' } }]
+    : n === 2 ? [200, { choices: [{ message: { content: 'Sorry, I cannot help with that.' } }] }]
+    : [500, { error: { message: 'boom' } }]);
+  const s = await start({ OPENROUTER_API_KEY: 'k', OPENROUTER_BASE: fake.base });
+  try {
+    let r = await aiPost(s.base, { notes: 'a' }); assert.equal(r.status, 429); assert.equal((await r.json()).error, 'busy');
+    r = await aiPost(s.base, { notes: 'b' }); assert.equal(r.status, 502); assert.equal((await r.json()).error, 'format');
+    r = await aiPost(s.base, { notes: 'c' }); assert.equal(r.status, 502); assert.equal((await r.json()).error, 'upstream');
+  } finally { await s.stop(); await fake.close(); }
+});

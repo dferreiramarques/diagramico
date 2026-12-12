@@ -258,6 +258,7 @@ button{font:inherit;color:inherit}
     <button class="btn" id="btnImpDrawio" data-i18n="imp_drawio"></button>
     <button class="btn" id="btnImpVisio" data-i18n="imp_visio"></button>
     <button class="btn" id="btnImpText" data-i18n="txt_btn"></button>
+    <button class="btn" id="btnAiDraw" data-i18n="ai_btn" hidden></button>
     <input type="file" id="fileIn" accept=".json,application/json" hidden>
     <input type="file" id="fileImp" hidden>
     <input type="file" id="fileImg" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
@@ -449,6 +450,10 @@ Diagrama:`,
   imp_vsdOld:'O formato antigo .vsd não é suportado. Abra-o no Visio e guarde como .vsdx, ou abra-o no draw.io e guarde como .drawio.',
   imp_oldBrowser:'Este browser não consegue descomprimir ficheiros. Use uma versão recente do Chrome, Edge, Firefox ou Safari.',
   importJson:'Importar cópia (JSON)…', importFrom:'Importar de outras ferramentas',
+  ai_btn:'Desenhar com IA a partir de notas…', ai_title:'Desenhar com IA', ai_hint:'Descreva o processo, o fluxo ou a lógica por palavras suas: quem faz o quê, por que ordem, onde há decisões. A IA desenha o diagrama, que é criado como novo e organizado automaticamente.',
+  ai_ph:'O cliente abre a app e pesquisa um produto. A loja mostra os resultados e verifica se há stock. Se houver, o cliente paga e a encomenda fica feita; se não, a loja avisa quando chegar.', ai_go:'Desenhar', ai_busy:'A desenhar… (pode demorar até um minuto)',
+  ai_privacy:'As notas são enviadas para um modelo de IA externo (OpenRouter) e não ficam guardadas no Diagramico. Não ponha dados confidenciais.', ai_count:(n,max)=>`${n} / ${max} caracteres`,
+  ai_err_rate:'Atingiu o limite de desenhos por hora. Tente mais tarde.', ai_err_busy:'O modelo de IA está ocupado. Tente outra vez daqui a uns segundos.', ai_err_size:'As notas são demasiado longas.', ai_err:'Não foi possível desenhar agora. Tente outra vez.', ai_err_parse:'A IA devolveu um texto que não foi possível importar. Pode corrigi-lo aqui e criar o diagrama.',
   txt_btn:'Importar texto (IA / Mermaid)', txt_title:'Criar diagrama a partir de texto', txt_hint:'Cole o texto para IA do Diagramico ou um flowchart Mermaid. O diagrama é criado como novo e organizado automaticamente. Também pode largar um ficheiro .txt, .md ou .mmd no quadro.',
   txt_ph:'flowchart LR\n  A(("Início")) --> B["Passo"]\n  B --> C{"Decisão?"}\n  C -->|sim| D["Outro passo"]\n  C -->|não| E((("Fim")))', txt_create:'Criar diagrama',
   txt_unknown:'Formato não reconhecido. Use o texto para IA do Diagramico (DIAGRAM / NODES / FLOW) ou um flowchart Mermaid.', txt_empty:'Não foi encontrada nenhuma forma no texto.',
@@ -642,6 +647,10 @@ Diagram:`,
   imp_vsdOld:'The old .vsd format is not supported. Open it in Visio and save as .vsdx, or open it in draw.io and save as .drawio.',
   imp_oldBrowser:'This browser cannot decompress files. Use a recent version of Chrome, Edge, Firefox or Safari.',
   importJson:'Import backup (JSON)…', importFrom:'Import from other tools',
+  ai_btn:'Draw with AI from notes…', ai_title:'Draw with AI', ai_hint:'Describe the process, flow or logic in your own words: who does what, in which order, where the decisions are. The AI draws the diagram, which is created as a new one and arranged automatically.',
+  ai_ph:'The customer opens the app and searches for a product. The shop shows the results and checks the stock. If it is in stock, the customer pays and the order is placed; if not, the shop sends a notice when it arrives.', ai_go:'Draw', ai_busy:'Drawing… (it can take up to a minute)',
+  ai_privacy:'Your notes are sent to an external AI model (OpenRouter) and are not stored by Diagramico. Do not include confidential data.', ai_count:(n,max)=>`${n} / ${max} characters`,
+  ai_err_rate:'You reached the limit of drawings per hour. Try again later.', ai_err_busy:'The AI model is busy. Try again in a few seconds.', ai_err_size:'The notes are too long.', ai_err:'Could not draw right now. Try again.', ai_err_parse:'The AI returned text that could not be imported. You can fix it here and create the diagram.',
   txt_btn:'Import text (AI / Mermaid)', txt_title:'Create a diagram from text', txt_hint:'Paste Diagramico AI text or a Mermaid flowchart. The diagram is created as a new one and arranged automatically. You can also drop a .txt, .md or .mmd file on the board.',
   txt_ph:'flowchart LR\n  A(("Start")) --> B["Step"]\n  B --> C{"Decision?"}\n  C -->|yes| D["Another step"]\n  C -->|no| E((("End")))', txt_create:'Create diagram',
   txt_unknown:'Format not recognised. Use Diagramico AI text (DIAGRAM / NODES / FLOW) or a Mermaid flowchart.', txt_empty:'No shapes were found in the text.',
@@ -3508,6 +3517,43 @@ function showTextImport(){
   area.focus();
 }
 $('#btnImpText').onclick = showTextImport;
+
+/* "Desenhar com IA": the notes go to the server (POST /api/ai/diagram), which asks a model on OpenRouter for Diagramico AI text; the text is then
+   imported exactly like "Importar texto". Only offered when the server has a key (health().ai): never on static hosting or offline. */
+const AI_MAX = 4000;
+let aiDraft = '';
+async function aiRequest(notes){
+  const r = await fetch('/api/ai/diagram', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({notes})});
+  return {ok: r.ok, j: await r.json().catch(() => ({}))};
+}
+function showAiDraw(){
+  endEdit(); closeDrawer(); modalRender = showAiDraw;
+  const area = el('textarea', 'import'); area.value = aiDraft; area.placeholder = T('ai_ph'); area.maxLength = AI_MAX;
+  const count = el('p', 'hint'); const upd = () => { count.textContent = T('ai_count', area.value.length, AI_MAX); }; upd();
+  area.oninput = () => { aiDraft = area.value; upd(); };
+  const err = el('p', 'hint'); err.style.color = 'var(--danger)';
+  let busy = false;
+  dialog(T('ai_title'), [el('p', 'hint', T('ai_hint')), area, count, el('p', 'hint', T('ai_privacy')), err], [
+    {label: T('cancel'), onClick: closeModal},
+    {label: T('ai_go'), primary: true, onClick: async ev => {
+      const notes = area.value.trim(); if (!notes || busy) return;
+      const b = ev.currentTarget; busy = true; b.disabled = area.disabled = true; err.style.color = ''; err.textContent = T('ai_busy');
+      let r = null; try { r = await aiRequest(notes); } catch(e){}
+      busy = false; b.disabled = area.disabled = false; err.style.color = 'var(--danger)';
+      const j = r ? r.j : {};
+      if (!r || !r.ok){
+        const code = j.error;
+        err.textContent = T(code === 'rate' ? 'ai_err_rate' : code === 'busy' ? 'ai_err_busy' : code === 'size' ? 'ai_err_size' : 'ai_err');
+        return;
+      }
+      const res = importFromText(j.text);
+      if (res.error){ txtDraft = j.text; showTextImport(); const h = $('#mBody .hint'); if (h) h.textContent = T('ai_err_parse'); return; }
+      aiDraft = ''; closeModal(); toast(T('txt_done', res.shapes, res.edges, res.skipped));
+    }},
+  ]);
+  area.focus();
+}
+$('#btnAiDraw').onclick = showAiDraw;
 async function importTextFile(f){
   try { const res = importFromText(await f.text(), f.name.replace(/\.[^.]+$/, '')); toast(res.error || T('txt_done', res.shapes, res.edges, res.skipped)); }
   catch(e){ toast(T('importFail')); }
@@ -3878,6 +3924,7 @@ const fromLink = !EMBED && (/^#[ds]=/.test(location.hash) || QS.has('t')); // ar
 if (fromLink) openFromHash();
 if (!EMBED){ if (isPhone) mobileNotice(); else if (!tourSeen && !fromLink) setTimeout(startTour, 600); }
 track('app_open');
+health().then(j => { if (j && j.ai && !EMBED) $('#btnAiDraw').hidden = false; }); // "Desenhar com IA" only where the server has a key
 // Test hook for local tooling (tools/record-flow-gif.js): only with ?debug=1 on this machine (localhost), never on the public site or in the offline build.
 if (QS.get('debug') === '1' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.__diagramico = { exportAI: cm => exportAI(doc, cm), exportMermaid: cm => exportMermaid(doc, cm), state: S, view, doc: () => doc, importText: importFromText, redraw: () => draw(), loadSample: () => { const s = sampleDoc(); store.docs[s.id] = s; openDoc(s.id); return s; } };
 })();

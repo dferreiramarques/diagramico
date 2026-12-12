@@ -75,6 +75,8 @@ swap('shortUrl', /async function shortUrl\(\)\{[\s\S]*?\n\}\n/,
   `/* ${TAG} removed: short links (POST /api/short stored a diagram on the server). Never offered offline. */\nasync function shortUrl(){ throw new Error('offline'); }\n`);
 swap('short open', /if \(m\[1\] === 's'\)\{[\s\S]*?\n    \}\n/,
   `/* ${TAG} removed: opening a short link (GET /api/short/ID). */\n    if (m[1] === 's') throw new Error('offline build: no short links');\n`);
+swap('aiRequest', /async function aiRequest\(notes\)\{[\s\S]*?\n\}\n/,
+  `/* ${TAG} removed: "Desenhar com IA" (POST /api/ai/diagram sent the notes to the server). Never offered offline. */\nasync function aiRequest(){ throw new Error('offline'); }\n`);
 swap('test hook', /if \(QS\.get\('debug'\) === '1'[^\n]*?\) window\.__diagramico =/,
   `/* ${TAG} test hook never exposed (the web version only exposes it with ?debug=1 on localhost) */ const __diagramicoTestHook =`);
 
