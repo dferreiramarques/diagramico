@@ -89,6 +89,15 @@ Em **Diagramas → Importar texto (IA / Mermaid)** cola-se o texto e cria-se um 
 - **Mermaid** `flowchart`/`graph`: formas (`[ ]`, `{ }`, `(( ))`, `[/ /]`, `[[ ]]`, `[( )]`, `> ]`), ligações (`-->`, `---`, `-.->`, `<-->`, com rótulo `|x|` ou `-- x -->`), cadeias (`A --> B --> C`) e `subgraph` como lanes. Estilos (`classDef`, `style`, etc.) são ignorados. Não suporta `A & B --> C`, nem outros tipos de diagrama.
 - As linhas que não são percebidas são ignoradas e contadas no aviso final.
 
+## Desenhar com IA a partir de notas
+
+Em **Diagramas → Desenhar com IA a partir de notas…** escreve-se o processo por palavras nossas (quem faz o quê, por que ordem, onde há decisões) e um modelo de IA devolve o diagrama em texto para IA, que é importado como em **Importar texto**: diagrama novo, organizado automaticamente. Se a resposta não for reconhecida, abre-se o diálogo de importação com o texto, para corrigir à mão.
+
+- Precisa do servidor com `OPENROUTER_API_KEY` (uma chave de [OpenRouter](https://openrouter.ai)). Sem ela, ou em alojamento estático e na edição offline, a opção não aparece.
+- Modelos: por omissão, modelos gratuitos do OpenRouter, tentados por ordem (`z-ai/glm-5.2:free`, `minimax/minimax-m3:free`, `google/gemma-4-31b-it:free`). `AI_MODELS` troca-os (até 3, separados por vírgulas), por exemplo por um modelo Claude, sem mexer no código.
+- Limites: `AI_RATE` desenhos por IP e por hora (10 por omissão) e `AI_MAX_CHARS` caracteres de notas (4000). Os modelos gratuitos do OpenRouter têm a sua própria quota por conta (cerca de 50 pedidos por dia sem créditos comprados).
+- Privacidade: as notas passam pelo servidor sem ficarem guardadas e são enviadas ao OpenRouter; o diálogo avisa para não pôr dados confidenciais.
+
 ## Importar de outras ferramentas
 
 Em **Diagramas**, os botões **Importar do draw.io** e **Importar do Visio** mostram primeiro as incompatibilidades conhecidas e como resolvê-las. Também pode largar um ficheiro `.drawio`, `.xml`, `.vsdx` ou `.json` em cima do quadro.
